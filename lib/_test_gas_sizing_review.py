@@ -17,11 +17,12 @@ One test class per behavior, numbered as in the review brief:
   12 a 'joint' node is never resized or looked up in the fitting step
 
 Plain CPython with the Revit assemblies stubbed (_test_prv_zones). The Size
-Gas pushbutton script is exec'd with its final main() call removed, pyRevit
-and ui_helpers stubbed, so its helper functions run against stand-in graphs.
+Gas pipeline (lib/gas_run.py on the headless branch, where the button is a
+thin wrapper) is imported, so its helper functions run against stand-in
+graphs.
 Revit Transaction, TransactionStatus and the failure API are stand-ins too.
-main() itself is NOT run: its wiring (items 3 and 7) is checked by reading
-its source. Nothing here proves behavior inside Revit.
+The pipeline itself is NOT run: its wiring (items 3 and 7) is checked by
+reading the source of gas_run.run, resolve_start and size_core. Nothing here proves behavior inside Revit.
 
 Run:  python -I _test_gas_sizing_review.py
 """
@@ -49,10 +50,6 @@ import revit_helpers   # noqa: E402
 import sizing_engine   # noqa: E402
 import shared_params   # noqa: E402
 
-SIZE_GAS = os.path.normpath(os.path.join(
-    HERE, "..", "Developer Tools.tab", "Sizing.panel", "Size Gas.pushbutton",
-    "script.py"))
-
 PROPANE_CFH = "402.4(37)"     # PE CTS, undiluted propane, CFH
 PROPANE_2PSI = "402.4(36)"    # PE, propane, 2 psi, MBH
 PROPANE_MBH = "402.4(28)"     # Sched 40 steel, propane, MBH
@@ -76,61 +73,32 @@ def _need(owner, name):
 
 
 # ---------------------------------------------------------------------------
-# Size Gas script loader
+# Size Gas pipeline loader
 # ---------------------------------------------------------------------------
-_SCRIPT_NS = []
+# On the headless branch the Size Gas button is a thin wrapper and its
+# pipeline lives in lib/gas_run.py (run, resolve_start, size_core and the
+# write steps). The tests read the same names from gas_run's namespace.
+GAS_RUN = os.path.join(HERE, "gas_run.py")
+_PIPELINE_FUNCS = ("run", "resolve_start", "size_core")
 
 
 def _size_gas():
-    """The Size Gas script's globals, exec'd once with main() not called."""
-    if _SCRIPT_NS:
-        return _SCRIPT_NS[0]
-    with open(SIZE_GAS) as f:
-        src = f.read()
-    src = re.sub(r"^main\(\)\s*$", "pass", src, flags=re.M)
-
-    pyrevit = sys.modules["pyrevit"]
-    script = types.ModuleType("pyrevit.script")
-    script.get_output = lambda: mock.MagicMock()
-    script.get_logger = lambda: mock.MagicMock()
-    had_script = hasattr(pyrevit, "script")
-    pyrevit.script = script
-
-    ui = types.ModuleType("ui_helpers")
-    ui.rja_alert = lambda *a, **k: None
-    saved_ui = sys.modules.get("ui_helpers")
-    sys.modules["ui_helpers"] = ui
-
-    # An older script imported Transaction at the top; any stand-in will do
-    # for the load (the write tests install _TransactionStubs themselves).
-    db = sys.modules["Autodesk.Revit.DB"]
-    had_tx = hasattr(db, "Transaction")
-    if not had_tx:
-        db.Transaction = _Tx
-
-    revit = mock.MagicMock()
-    ns = {"__name__": "size_gas_script", "__file__": SIZE_GAS,
-          "__revit__": revit}
-    try:
-        exec(compile(src, SIZE_GAS, "exec"), ns)
-    finally:
-        if not had_tx:
-            del db.Transaction
-        if saved_ui is None:
-            del sys.modules["ui_helpers"]
-        else:
-            sys.modules["ui_helpers"] = saved_ui
-        if not had_script:
-            del pyrevit.script
-    _SCRIPT_NS.append(ns)
-    return ns
+    """gas_run's globals (the module dict, so mock.patch.dict reaches the
+    functions that read them)."""
+    import gas_run
+    return vars(gas_run)
 
 
 def _main_source():
-    with open(SIZE_GAS) as f:
+    """The pipeline's source: gas_run.run, resolve_start and size_core, the
+    steps main's Size Gas main() ran after the dialog."""
+    with open(GAS_RUN) as f:
         src = f.read()
-    m = re.search(r"^def main\(\):.*?(?=^def |\Z)", src, re.S | re.M)
-    return m.group(0)
+    parts = []
+    for name in _PIPELINE_FUNCS:
+        m = re.search(r"^def %s\(.*?(?=^def |\Z)" % name, src, re.S | re.M)
+        parts.append(m.group(0))
+    return "\n".join(parts)
 
 
 # ---------------------------------------------------------------------------
@@ -186,14 +154,45 @@ class _Tx(object):
         return self._ended
 
 
+class _Group(object):
+    """A TransactionGroup: records whether it was kept (one undo)."""
+    log = []
+
+    def __init__(self, doc, name):
+        self.name = name
+
+    def Start(self):
+        _Group.log.append(("start", self.name))
+
+    def Assimilate(self):
+        _Group.log.append(("assimilate", self.name))
+
+    def RollBack(self):
+        _Group.log.append(("rollback", self.name))
+
+
 class _Doc(object):
     def Regenerate(self):
         pass
 
 
+class _Con(object):
+    """The console: keeps what was said."""
+
+    def __init__(self):
+        self.said = []
+
+    def emit(self, html, md):
+        pass
+
+    def say(self, text, kind="info"):
+        self.said.append((kind, text))
+
+
 class _TransactionStubs(object):
     """Adds Transaction and the failure API to the Autodesk.Revit.DB stub."""
     NAMES = {"Transaction": _Tx, "TransactionStatus": _TxStatus,
+             "TransactionGroup": _Group,
              "IFailuresPreprocessor": object,
              "FailureProcessingResult": types.SimpleNamespace(
                  Continue="Continue", ProceedWithRollBack="RollBack"),
@@ -207,6 +206,7 @@ class _TransactionStubs(object):
             setattr(self.db, name, value)
         _Tx.statuses = {}
         _Tx.made = []
+        _Group.log = []
         cache = getattr(revit_helpers, "_PREPROCESSOR_CLASS", None)
         if cache is not None:
             del cache[:]
@@ -329,75 +329,71 @@ class T02WriteStepsCheckCommit(unittest.TestCase):
         self.fit_writes.append(revit_helpers.eid_int(element.Id))
         return True, "Nominal Radius"
 
-    def _steps(self):
-        ns = self.ns
-        return (_need(ns, "_write_pipe_sizes"),
-                _need(ns, "_write_fitting_sizes"),
-                _need(ns, "_write_stub_sizes"))
+    def _pipes(self):
+        w = _need(self.ns, "_classify_pipes")(self.graph, self.result,
+                                               self.doc)
+        _need(self.ns, "_write_pipe_sizes")(self.doc, w)
+        return w
+
+    def _all(self):
+        """The whole write: pipes, fittings, stubs in one group."""
+        con = _Con()
+        out = _need(self.ns, "_write_sizes")(
+            self.doc, con, self.graph, self.result, None, True)
+        return out, con
 
     def test_committed_run_reports_successes(self):
-        pipes, fits, stubs = self._steps()
-        w = pipes(self.doc, self.graph, self.result)
+        w = self._pipes()
         self.assertTrue(w["committed"])
         self.assertEqual(w["success_count"], 2)
         self.assertEqual(len(w["skipped_stubs"]), 2)
+        # one transaction per pipe (Gas Sizer plan 2.2)
+        self.assertIn("RJA Tools - Gas pipe 101", _Tx.made)
+        self.assertIn("RJA Tools - Gas pipe 102", _Tx.made)
 
-    def test_pipe_step_rolled_back_reports_zero_and_skips_the_rest(self):
-        pipes, fits, stubs = self._steps()
-        _Tx.statuses = {"Size Gas Pipes": _TxStatus.RolledBack}
-        w = pipes(self.doc, self.graph, self.result)
-        self.assertFalse(w["committed"])
-        self.assertEqual(w["success_count"], 0)
-        self.assertEqual(w["fail_count"], 2)    # both attempted writes
-        self.assertTrue(w["error"])
+    def test_whole_write_is_one_undo(self):
+        out, con = self._all()
+        self.assertEqual(out["pipes_sized"], 2)
+        self.assertEqual(out["stubs_sized"], 2)
+        self.assertEqual(out["rolled_back"], [])
+        self.assertEqual(_Group.log, [("start", "RJA Tools - Size Gas"),
+                                      ("assimilate", "RJA Tools - Size Gas")])
+        self.assertIn("RJA Tools - Gas fitting 2", _Tx.made)
+        self.assertIn("RJA Tools - Gas stub pipe 103", _Tx.made)
 
-        fit, fit_committed = fits(self.doc, self.graph, w["new_sizes"],
-                                  set(), {}, w["committed"])
-        self.assertFalse(fit_committed)
-        self.assertEqual(fit["resized"], 0)
+    def test_pipe_rolled_back_undoes_the_whole_run(self):
+        # Colin, 2026-12-02: a pipe Revit rolls back undoes everything
+        _Tx.statuses = {"Gas pipe 102": _TxStatus.RolledBack}
+        out, con = self._all()
+        self.assertEqual(_Group.log[-1], ("rollback", "RJA Tools - Size Gas"))
+        self.assertEqual(out["pipes_sized"], 0)
+        self.assertEqual(out["stubs_sized"], 0)
+        self.assertEqual(out["fittings"]["resized"], 0)
+        self.assertEqual(out["written_ids"], [])
+        self.assertEqual(out["rolled_back"], [_need(self.ns, "PIPE_STEP")])
+        self.assertIn("pipe 102", out["pipe_transaction_error"])
         self.assertEqual(self.fit_writes, [])
-        self.assertFalse(any("Fittings" in n for n in _Tx.made))
+        self.assertFalse(any("fitting" in n for n in _Tx.made))
+        self.assertFalse(any("stub" in n for n in _Tx.made))
+        self.assertTrue(any("rolled back" in t for k, t in con.said))
 
-        before = list(self.pipe_writes)
-        st = stubs(self.doc, self.graph, w["skipped_stubs"], fit_committed)
-        self.assertEqual(st["success"], 0)
-        self.assertEqual(st["fail"], len(w["skipped_stubs"]))
-        self.assertEqual(self.pipe_writes, before)     # no stub was written
-        self.assertFalse(any("Stub" in n for n in _Tx.made))
+    def test_one_fitting_rolled_back_alone(self):
+        _Tx.statuses = {"Gas fitting 2": _TxStatus.RolledBack}
+        out, con = self._all()
+        self.assertEqual(_Group.log[-1],
+                         ("assimilate", "RJA Tools - Size Gas"))
+        fit = out["fittings"]
+        self.assertEqual(fit["resized"], 1)          # fitting 3 kept
+        self.assertEqual([r["id"] for r in fit["failure_rows"]], [2])
+        self.assertEqual(out["pipes_sized"], 2)
+        self.assertEqual(out["stubs_sized"], 2)      # the rest stay
 
-    def test_fitting_step_rolled_back_reports_zero_and_skips_stubs(self):
-        pipes, fits, stubs = self._steps()
-        _Tx.statuses = {"Fittings": _TxStatus.RolledBack}
-        w = pipes(self.doc, self.graph, self.result)
-        self.assertTrue(w["committed"])
-        fit, fit_committed = fits(self.doc, self.graph, w["new_sizes"],
-                                  set(), {}, w["committed"])
-        self.assertTrue(self.fit_writes)     # the tee was written ...
-        self.assertFalse(fit_committed)      # ... then rolled back
-        self.assertEqual(fit["resized"], 0)
-        st = stubs(self.doc, self.graph, w["skipped_stubs"], fit_committed)
-        self.assertEqual(st["success"], 0)
-        self.assertEqual(st["fail"], 2)
-        self.assertFalse(any("Stub" in n for n in _Tx.made))
-
-    def test_stub_step_rolled_back_counts_every_stub_failed(self):
-        pipes, fits, stubs = self._steps()
-        _Tx.statuses = {"Stub": _TxStatus.RolledBack}
-        w = pipes(self.doc, self.graph, self.result)
-        fit, fit_committed = fits(self.doc, self.graph, w["new_sizes"],
-                                  set(), {}, w["committed"])
-        self.assertTrue(fit_committed)
-        st = stubs(self.doc, self.graph, w["skipped_stubs"], fit_committed)
-        self.assertEqual(st["success"], 0)
-        self.assertEqual(st["fail"], len(w["skipped_stubs"]))
-        self.assertEqual(st["fail"], 2)
-        self.assertTrue(st["rolled_back"])
-
-        info = _need(self.ns, "_summary_info")(
-            self.result, None, w, st, fit, [_need(self.ns, "STUB_STEP")])
-        self.assertTrue(info["stub_rolled_back"])
-        self.assertEqual(info["stub_success"], 0)
-        self.assertEqual(info["stub_fail"], 2)
+    def test_one_stub_rolled_back_alone(self):
+        _Tx.statuses = {"Gas stub pipe 103": _TxStatus.RolledBack}
+        out, con = self._all()
+        self.assertEqual(out["stubs_sized"], 1)
+        self.assertEqual(out["stub_failures"], 1)
+        self.assertEqual(out["pipes_sized"], 2)
 
 
 # ===========================================================================
@@ -578,8 +574,9 @@ class T06MeterAndPrvNeverResized(unittest.TestCase):
             calls.append(revit_helpers.eid_int(element.Id))
             return True, "Nominal Radius"
 
-        with mock.patch.object(revit_helpers, "is_new_construction",
-                               lambda el, doc: True), \
+        with _TransactionStubs(), \
+                mock.patch.object(revit_helpers, "is_new_construction",
+                                  lambda el, doc: True), \
                 mock.patch.object(revit_helpers, "is_transition",
                                   lambda el: False), \
                 mock.patch.object(revit_helpers, "set_fitting_size",
@@ -834,8 +831,9 @@ class T12JointNeverResized(unittest.TestCase):
             g, sizes, _Doc(), set()))
 
     def test_fitting_step_skips_the_joint(self):
-        step = _need(_size_gas(), "_write_fitting_sizes")
-        self._run(lambda g, sizes: step(_Doc(), g, sizes, set(), {}, True)[0])
+        # each fitting in its own transaction (Gas Sizer plan 2.2)
+        step = _need(_size_gas(), "_resize_fittings")
+        self._run(lambda g, sizes: step(g, sizes, _Doc(), set(), {}))
 
     def test_transition_ids_skip_the_joint(self):
         ns = _size_gas()
@@ -876,7 +874,7 @@ class T13WriteFixes(unittest.TestCase):
 
     def test_existing_appliance_stub_not_in_new_sizes(self):
         self.graph.existing_appliances = [5]
-        w = self.ns["_write_pipe_sizes"](_Doc(), self.graph, self.result)
+        w = self.ns["_classify_pipes"](self.graph, self.result, _Doc())
         self.assertNotIn(104, w["new_sizes"])      # kept as drawn
         self.assertIn(103, w["new_sizes"])         # new stub, written later
         self.assertIn(101, w["new_sizes"])         # distribution pipe
@@ -909,10 +907,12 @@ class T13WriteFixes(unittest.TestCase):
         self.assertIsNone(sizing_engine.edge_table_id(result, open_edge))
 
     def test_rolled_back_pipe_step_names_no_approach(self):
-        _Tx.statuses = {"Size Gas Pipes": _TxStatus.RolledBack}
+        _Tx.statuses = {"Gas pipe": _TxStatus.RolledBack}
         self.ns["_confirmed_approach"][0] = "RBS_PIPE_DIAMETER_PARAM"
         try:
-            w = self.ns["_write_pipe_sizes"](_Doc(), self.graph, self.result)
+            w = self.ns["_classify_pipes"](self.graph, self.result, _Doc())
+            self.ns["_write_pipe_sizes"](_Doc(), w)
+            self.ns["_pipes_rolled_back"](w, w["error"])
             st = {"success": 0, "fail": 0, "rows": [], "rolled_back": False}
             info = self.ns["_summary_info"](
                 self.result, None, w, st, self.ns["_new_fit_counts"](),
@@ -925,17 +925,16 @@ class T13WriteFixes(unittest.TestCase):
         self.assertEqual(rows["API approach used"],
                          "None, the pipe sizes were rolled back")
 
-    def test_stub_rollback_keeps_only_the_rollback_row(self):
-        _Tx.statuses = {"Stub": _TxStatus.RolledBack}
+    def test_each_stub_rolled_back_is_its_own_row(self):
+        _Tx.statuses = {"Gas stub pipe": _TxStatus.RolledBack}
         stubs = [{"pipe_id": 103, "recommended_size": "1",
                   "fixture_name": "RTU-1", "demand_mbh": 800.0},
                  {"pipe_id": 104, "recommended_size": "BAD",
                   "fixture_name": "GUH-1", "demand_mbh": 400.0}]
-        st = self.ns["_write_stub_sizes"](_Doc(), self.graph, stubs, True)
-        self.assertTrue(st["rolled_back"])
-        self.assertEqual(len(st["rows"]), 1)
-        self.assertEqual(st["rows"][0]["id"], "-")
-        self.assertIn("rolled back", st["rows"][0]["reason"])
+        st = self.ns["_write_stub_sizes"](_Doc(), self.graph, stubs)
+        self.assertEqual(st["success"], 0)
+        self.assertEqual([r["id"] for r in st["rows"]], [103, 104])
+        self.assertEqual(st["written"], [])
 
 
 # ===========================================================================
@@ -992,6 +991,65 @@ class T15OneGasStartCheck(unittest.TestCase):
                         "tie_in.resolve_new_pipe_upstream(",
                         "revit_helpers.validate_selected_element("):
                 self.assertNotIn(old, src)
+
+
+# ===========================================================================
+# 16  Joint check after each fitting resize (Gas Sizer plan 2.3)
+# ===========================================================================
+class T16JointCheck(unittest.TestCase):
+    """A fitting whose resize pulls a pipe off is held by a slide, or rolled
+    back alone and named; the other fittings keep their sizes."""
+
+    def _run(self, hold_result):
+        ns = _size_gas()
+        g = _with_pipes(Z._build(with_prv=False))
+        new_sizes = dict((eid, "2") for eid in g.edges)
+        state = {"resized": set()}
+
+        def _set_fit(element, inches, piping_only=False):
+            state["resized"].add(revit_helpers.eid_int(element.Id))
+            return True, "Nominal Radius"
+
+        def _neighbours(element):
+            eid = revit_helpers.eid_int(element.Id)
+            # tee 2 loses pipe 102 once resized; every other fitting keeps
+            if eid == 2 and eid in state["resized"]:
+                return set([101])
+            return set([101, 102])
+
+        with _TransactionStubs(), \
+                mock.patch.object(revit_helpers, "is_new_construction",
+                                  lambda el, doc: True), \
+                mock.patch.object(revit_helpers, "is_transition",
+                                  lambda el: False), \
+                mock.patch.object(revit_helpers, "set_fitting_size",
+                                  _set_fit), \
+                mock.patch.object(revit_helpers, "neighbour_ids",
+                                  _neighbours), \
+                mock.patch.object(revit_helpers, "hold_joint",
+                                  lambda doc, el, lost: hold_result):
+            counts = ns["_resize_fittings"](g, new_sizes, _Doc(), set())
+        return counts
+
+    def test_joint_held(self):
+        counts = self._run((True, "joint held, moved 1.20 in. along pipe "
+                                  "101"))
+        self.assertEqual(counts["failure_rows"], [])
+        self.assertEqual(counts["joints_held"],
+                         [{"id": 2, "note": "joint held, moved 1.20 in. "
+                                            "along pipe 101"}])
+        self.assertEqual(counts["resized"], 2)
+
+    def test_joint_not_held_rolls_back_that_fitting_only(self):
+        counts = self._run((False, "the loose end is not on the line"))
+        self.assertEqual([r["id"] for r in counts["failure_rows"]], [2])
+        self.assertIn("a joint came apart", counts["failure_rows"][0]
+                      ["reason"])
+        self.assertIn("Left at its drawn size",
+                      counts["failure_rows"][0]["reason"])
+        self.assertEqual(counts["resized"], 1)          # fitting 3 kept
+        self.assertEqual(counts["joints_held"], [])
+        self.assertIn(("RJA Tools - Gas fitting 2"), _Tx.made)
 
 
 if __name__ == "__main__":

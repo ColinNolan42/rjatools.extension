@@ -2445,14 +2445,16 @@ class Rollback(Exception):
     reason (for example a joint that could not be held)."""
 
 
-def run_each(doc, label, items, one_fn, item_id=None, stop_on_failure=False):
+def run_each(doc, label, items, one_fn, item_id=None, stop_on_failure=False,
+             runner=None):
     """one_fn(item) for each item, each in its own run_in_transaction
     (warnings deleted, an error rolls back that item only, no Revit dialog).
 
     one_fn may return a note string (kept in 'notes'). item_id(item) names
     the row (default: the item). stop_on_failure: the first failure ends
     the loop and sets 'stopped' (Gas Sizer pipes, Colin 2026-12-02: a pipe
-    Revit rolls back undoes the whole run).
+    Revit rolls back undoes the whole run). runner(doc, name, action) in
+    place of run_in_transaction (tests).
 
     Returns {'done': n, 'failed': [{'id', 'reason'}], 'notes': [{'id',
     'note'}], 'stopped': bool}."""
@@ -2464,7 +2466,8 @@ def run_each(doc, label, items, one_fn, item_id=None, stop_on_failure=False):
         def action(item=item, box=box):
             box["note"] = one_fn(item)
 
-        error = run_in_transaction(doc, "{} {}".format(label, iid), action)
+        error = (runner or run_in_transaction)(
+            doc, "{} {}".format(label, iid), action)
         if error is None:
             result["done"] += 1
             if box.get("note"):
