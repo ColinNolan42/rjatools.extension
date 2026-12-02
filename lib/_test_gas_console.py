@@ -355,6 +355,25 @@ def sample_fit():
             "no_element": 0, "failures": ["x"], "failure_rows": []}
 
 
+class InletPressure(unittest.TestCase):
+    """G9-1 (Colin, 2026-12-02): the table's own inlet pressure, never the
+    0.7 psi placeholder."""
+
+    def test_under_2_psi_table(self):
+        self.assertEqual(gc.inlet_pressure_text(
+            {"table_id": "402.4(10)", "inlet_pressure_psi": 0.7}),
+            "Less than 2 psi, 1.0 in. w.c. drop")
+
+    def test_2_psi_table(self):
+        self.assertEqual(gc.inlet_pressure_text(
+            {"table_id": "402.4(12)", "inlet_pressure_psi": 2.0}),
+            "2 psi, 1 psi drop")
+
+    def test_unknown_table_falls_back(self):
+        self.assertEqual(gc.inlet_pressure_text(
+            {"table_id": "nope", "inlet_pressure_psi": 2.0}), "2.0 psi")
+
+
 class SizeGasSections(unittest.TestCase):
 
     INFO = {"lib": "C:\\ext\\lib", "material": "Schedule 40 Steel",
@@ -390,7 +409,7 @@ class SizeGasSections(unittest.TestCase):
         self.assertIn("125 ft  (longest run 117.00 ft rounded up)", text)
         self.assertIn("840 BTU/CF", text)
         self.assertIn("1694.0 MBH, 12 fixtures", text)
-        self.assertIn("0.7 psi", text)
+        self.assertIn("Less than 2 psi, 0.5 in. w.c. drop", text)
         mbh = gc.sizing_basis(res, 100.0, 1, "MBH")
         self.assertIn("not used", mbh)
         self.assertNotIn("840 BTU/CF", mbh)

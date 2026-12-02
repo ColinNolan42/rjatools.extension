@@ -15,6 +15,7 @@ IronPython 2.7: no f-strings; numbers are cast with float() before format.
 
 import console_report as cr
 import gas_labels
+import gas_tables
 import shared_params
 import oneline_schematic as S
 
@@ -506,12 +507,23 @@ def _zone_heat(result, z):
     return heat_content_used(result, z["table_id"])
 
 
+def inlet_pressure_text(result):
+    """The table's published inlet pressure and drop, "Less than 2 psi,
+    1.0 in. w.c. drop" (Colin, 2026-12-02, G9-1: the 0.7 psi placeholder
+    the engine carries for the under 2 psi tables is not a design value)."""
+    try:
+        t = gas_tables.get_table(result["table_id"])
+        return "{0}, {1} drop".format(t["inlet_pressure"], t["pressure_drop"])
+    except Exception:
+        return "{0} psi".format(result.get("inlet_pressure_psi"))
+
+
 def _basis_rows(result, total_mbh, n_fixtures, units):
     rows = [("Table", result["table_id"]),
             ("Table row", "{0} ft  (longest run {1} ft rounded up)".format(
                 result["table_length_used_ft"], _f2(result["longest_run_ft"]))),
             ("Pipe material", result["pipe_material"]),
-            ("Inlet pressure", "{0} psi".format(result["inlet_pressure_psi"]))]
+            ("Inlet pressure", inlet_pressure_text(result))]
     if result.get("downstream_table_id"):
         rows.append(("Downstream", "{0}  (after each PRV)".format(
             result["downstream_table_id"])))
