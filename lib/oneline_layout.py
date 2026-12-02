@@ -482,16 +482,27 @@ class _Engine(object):
                 continue
             z = float(t["xyz"][2])
             name = t.get("name")
+            # the level the pipe into the unit is drawn on (Colin,
+            # 2026-12-02, G7C): a note needs it to agree with the elevation,
+            # so another wing's roof level below a hung unit is no mismatch
+            ref = self._known_level(t.get("ref_level_elev"))
             if is_indoor_equipment(name) and self._geo_roof(z):
                 # noted only on a level named ROOF: with no ROOF level the
                 # 8 ft height rule cannot tell a hung unit heater from a
                 # roof unit, so it is not a routing mismatch by itself
-                if self._level_of(z, self.levels) in self.roof_levels:
+                if (self._level_of(z, self.levels) in self.roof_levels and
+                        (ref is None or ref in self.roof_levels)):
                     self.name_notes.append(name_mismatch_note(
                         name, t.get("node_id"), True, self._where(z)))
-                self.z_override[t.get("node_id")] = self._level_of(
-                    z, self.non_roof_levels or self.levels)
+                if ref is not None and ref not in self.roof_levels:
+                    self.z_override[t.get("node_id")] = ref
+                else:
+                    self.z_override[t.get("node_id")] = self._level_of(
+                        z, self.non_roof_levels or self.levels)
             elif is_roof_equipment(name) and not self._geo_roof(z):
+                if ref is not None and ref in self.roof_levels:
+                    self.z_override[t.get("node_id")] = ref
+                    continue
                 self.name_notes.append(name_mismatch_note(
                     name, t.get("node_id"), False, self._where(z)))
                 self.z_override[t.get("node_id")] = self._roof_z(z)
@@ -517,6 +528,15 @@ class _Engine(object):
 
     def hangs_up(self, z):
         return self.band(z) in self.up_bands
+
+    def _known_level(self, elev):
+        """The model level at elev (within LEVEL_TOL_FT), or None."""
+        if elev is None:
+            return None
+        for e in self.levels:
+            if abs(e - float(elev)) <= LEVEL_TOL_FT:
+                return e
+        return None
 
     @staticmethod
     def _level_of(z, levels):

@@ -373,7 +373,8 @@ class _Builder(object):
         return {"type": "terminal", "node_id": nid, "xyz": n.get("xyz"),
                 "kind": kind, "name": name, "mbh": mbh, "label": label,
                 "inline": False, "equipment_prv": kind == "equipment",
-                "modeled_prv_id": None}
+                "modeled_prv_id": None,
+                "ref_level_elev": n.get("ref_level_elev")}
 
     def _junction(self, jid, in_seg):
         g = self.g

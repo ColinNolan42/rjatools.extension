@@ -128,6 +128,20 @@ def _is_new(doc, element, warns=None):
     return bool(revit_helpers.is_new_construction(element, doc))
 
 
+def _ref_level_elev(pipe):
+    """Elevation of the level a pipe is drawn on (MEPCurve.ReferenceLevel),
+    or None when it cannot be read. The One-Line uses it to tell which
+    level a unit belongs to when another building's level sits between it
+    and its own floor (Colin, 2026-12-02, G7C)."""
+    try:
+        lv = getattr(pipe, "ReferenceLevel", None)
+        if lv is None:
+            return None
+        return _r(lv.Elevation)
+    except Exception:
+        return None
+
+
 def read_levels(doc, warns=None):
     """[{"name", "elev"}] for every level in the model, lowest first. The
     One-Line draws elevation vertical by level band (Colin, 2026-11-18)."""
@@ -238,7 +252,15 @@ def snapshot(graph, doc, table_id, sizing_result=None,
             "zone": int(getattr(e, "zone", 0) or 0),
             "phase": _phase_name(doc, e.pipe, warns),
             "is_new": _is_new(doc, e.pipe, warns),
+            "ref_level_elev": _ref_level_elev(e.pipe),
         }
+
+    # the level of the pipe into each unit (its last pipe)
+    for ed in edges.values():
+        to = nodes.get(str(ed.get("to")))
+        if (to is not None and to.get("is_gas_fixture") and
+                ed.get("ref_level_elev") is not None):
+            to["ref_level_elev"] = ed["ref_level_elev"]
 
     if assume_written:
         assume_sizes_written(

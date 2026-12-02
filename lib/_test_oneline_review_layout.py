@@ -238,6 +238,61 @@ class RoofRule(unittest.TestCase):
         self.assertTrue(_hangs_up(out, 6))
         self.assertEqual(out["roof_notes"], [])
 
+    # --- Colin 2026-12-02 (G7C): the pipe's Reference Level ---------------
+    def _with_ref(self, snap, refs):
+        for nid, elev in refs.items():
+            snap["nodes"][str(nid)]["ref_level_elev"] = elev
+        return snap
+
+    def test_other_wings_roof_below_a_hung_furnace_no_note(self):
+        # a one story wing's ROOF level at 10 ft; the furnaces hang at 11 ft
+        # on pipes drawn on FIRST
+        lv = [{"name": "FIRST", "elev": 0.0},
+              {"name": "ROOF - ONE STORY", "elev": 10.0},
+              {"name": "SECOND", "elev": 14.0}]
+        snap = self._with_ref(self._two_story(lv, 11.0,
+                                              names=("FURN-1", "FURN-2")),
+                              {6: 0.0, 7: 0.0})
+        out = L.layout(S.build(snap))
+        _ok(self, out)
+        self.assertFalse(_hangs_up(out, 6))
+        self.assertFalse(_hangs_up(out, 7))
+        self.assertEqual([n for n in out["roof_notes"]
+                          if n.startswith("CHECK ROUTING")], [])
+
+    def test_furnace_piped_on_the_roof_level_still_noted(self):
+        lv = [{"name": "FIRST", "elev": 0.0}, {"name": "ROOF", "elev": 14.0}]
+        snap = self._with_ref(self._two_story(lv, 15.0,
+                                              names=("UH-1", "EQ-2")),
+                              {6: 14.0})
+        notes = [n for n in L.layout(S.build(snap))["roof_notes"]
+                 if n.startswith("CHECK ROUTING")]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("UH-1 (element 6)", notes[0])
+
+    def test_rtu_piped_on_the_roof_level_no_note(self):
+        lv = [{"name": "FIRST", "elev": 0.0}, {"name": "SECOND", "elev": 14.0},
+              {"name": "ROOF", "elev": 28.0}]
+        snap = self._with_ref(self._two_story(lv, 14.5,
+                                              names=("RTU-1", "EQ-2")),
+                              {6: 28.0})
+        out = L.layout(S.build(snap))
+        _ok(self, out)
+        self.assertTrue(_hangs_up(out, 6))
+        self.assertEqual([n for n in out["roof_notes"]
+                          if n.startswith("CHECK ROUTING")], [])
+
+    def test_rtu_piped_inside_still_noted(self):
+        lv = [{"name": "FIRST", "elev": 0.0}, {"name": "SECOND", "elev": 14.0},
+              {"name": "ROOF", "elev": 28.0}]
+        snap = self._with_ref(self._two_story(lv, 14.5,
+                                              names=("RTU-1", "EQ-2")),
+                              {6: 14.0})
+        notes = [n for n in L.layout(S.build(snap))["roof_notes"]
+                 if n.startswith("CHECK ROUTING")]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("RTU-1 (element 6) is a rooftop unit", notes[0])
+
     def test_indoor_names(self):
         for n in ("UH-1", "uh-2", "GUH-7", "F-1", "F1", "FURN-2",
                   "FURNACE-3"):
