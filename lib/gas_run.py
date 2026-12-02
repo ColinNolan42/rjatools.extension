@@ -28,6 +28,7 @@ import report_generator
 import gas_tables
 import sizing_engine
 import tie_in
+import oneline_run
 
 
 TOOL = "size_gas"
@@ -37,6 +38,7 @@ DETAILS = ("flagged", "all")
 QID_WARNINGS = "presizing_warnings"
 QIDS = (QID_WARNINGS,)
 TITLE = "Size Gas"
+SIZER_TITLE = "Gas Sizer"
 
 PIPE_STEP = "pipe sizes"
 FITTING_STEP = "fittings"
@@ -97,12 +99,31 @@ def run(doc, uidoc, output, forms):
     """Size Gas behind the button: dialog (with its Scope), pick, core.
     Returns True if it finished. forms is kept for the button's signature;
     every popup is the RJA themed ui_helpers.rja_alert."""
+    return _run_button(doc, uidoc, output, sizer=False)
+
+
+def run_sizer(doc, uidoc, output, forms):
+    """Gas Sizer behind its button (2026-12-02): the Size Gas run plus the
+    One-Line diagram as an output. Open ends, disconnected elements and
+    any other incomplete piping stop it before anything is written, the
+    diagram is laid out before the writes, and the sizes and the diagram
+    are one undo. Returns True if it finished."""
+    return _run_button(doc, uidoc, output, sizer=True)
+
+
+def _run_button(doc, uidoc, output, sizer):
     import ui_helpers
 
+    title = SIZER_TITLE if sizer else TITLE
     con = _Console(output, themed=True)
     revit_helpers.clear_log()
 
-    choice = ui_helpers.show_size_gas_dialog("Size Gas - Select IFGC Table")
+    if sizer:
+        choice = ui_helpers.show_gas_sizer_dialog(
+            "Gas Sizer - Select IFGC Table")
+    else:
+        choice = ui_helpers.show_size_gas_dialog(
+            "Size Gas - Select IFGC Table")
     if choice is None:
         con.say("Cancelled at table selection. No changes were made to the "
                 "model.")
@@ -116,7 +137,7 @@ def run(doc, uidoc, output, forms):
     # the shared pick step, same words and window as One-Line (2026-11-19);
     # Connect into Existing takes the first new pipe only
     selected_element = ui_helpers.pick_element(
-        uidoc, doc, "Size Gas",
+        uidoc, doc, title,
         ui_helpers.PICK_GAS_EXISTING if connect_existing
         else ui_helpers.PICK_GAS)
     if selected_element is None:
@@ -131,7 +152,7 @@ def run(doc, uidoc, output, forms):
 
     start = resolve_start(doc, selected_element, settings)
     if start["stop"]:
-        ui_helpers.rja_alert(TITLE, start["stop"], "error")
+        ui_helpers.rja_alert(title, start["stop"], "error")
         return False
 
     inputs = {"selected": "Element ID {}".format(
@@ -140,12 +161,28 @@ def run(doc, uidoc, output, forms):
     if start["existing_text"]:
         inputs["existing"] = start["existing_text"]
 
+    oneline = None
+    if sizer:
+        oneline = {"draw": bool(choice.get("draw_oneline")),
+                   "breakdown": bool(choice.get(
+                       "developed_length_breakdown")),
+                   "is_tie_in": start["upstream"] is not None}
     outcome = size_core(doc, settings, selected_element, start["upstream"],
                         start["existing"], output, _RjaPrompter(),
-                        write=True, themed=True, inputs_extra=inputs)
+                        write=True, themed=True, inputs_extra=inputs,
+                        oneline=oneline)
     if outcome["stop"]:
-        ui_helpers.rja_alert(TITLE, outcome["stop"],
+        ui_helpers.rja_alert(title, outcome["stop"],
                              outcome.get("stop_kind") or "error")
+    view = outcome.get("view")
+    if view is not None:
+        # Open the new view only AFTER the command returns (Revit 2024 and
+        # 2025 froze when ActiveView was set inside the command, 2026-11-19)
+        try:
+            uidoc.RequestViewChange(view)
+        except Exception as ex:
+            con.say("Open {0} from the Project Browser, Drafting Views "
+                    "({1}).".format(outcome.get("view_name"), ex), "info")
     return outcome["status"] == "ok"
 
 
@@ -381,7 +418,8 @@ def _graph_notices(graph, result):
 # ---------------------------------------------------------------------------
 
 def size_core(doc, settings, element, upstream, existing, output, prompter,
-              write=True, run_step=None, themed=False, inputs_extra=None):
+              write=True, run_step=None, themed=False, inputs_extra=None,
+              oneline=None):
     """Traverse, zone, size, report and (write=True) write the sizes.
 
     The yes/no pre sizing warnings question goes through prompter.confirm
@@ -394,6 +432,12 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     their markdown twins. inputs_extra adds the pick lines (selected, check,
     existing) to the inputs section.
 
+    oneline (Gas Sizer, 2026-12-02): {"draw", "breakdown", "is_tie_in"}.
+    The One-Line gate runs before any write, so incomplete piping (open
+    ends, disconnected elements, an end that is not a gas fixture) stops
+    the run with nothing changed, ticked or not; with "draw" the diagram is
+    laid out before the writes and drawn after them inside the same undo.
+
     Returns dict: status ("ok" | "cancelled" | "refused"), stop (message
     that stopped the run, or None), stop_title, stop_kind (the popup kind),
     graph, result, existing_check, warnings (dict of lists), writes (None
@@ -401,7 +445,8 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     """
     outcome = {"status": "ok", "stop": None, "stop_title": "Size Gas",
                "stop_kind": "error", "graph": None, "result": None,
-               "existing_check": None, "warnings": {}, "writes": None}
+               "existing_check": None, "warnings": {}, "writes": None,
+               "view": None, "view_name": None}
     con = _Console(output, themed)
 
     def _alert(text, title, kind="error"):
@@ -588,6 +633,33 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
         if not existing_check["adequate"]:
             existing_warnings.append(_existing_warning(existing_check))
 
+    # Gas Sizer: the One-Line gate (and the layout, when the diagram is
+    # ticked) before any write. New pipe is taken at the size about to be
+    # written (assume_written).
+    prepared = None
+    if oneline is not None:
+        prepared = oneline_run.prepare(
+            graph, doc, table_id, result,
+            downstream_table_id=downstream_table_id,
+            heat_content_btu_per_cf=heat_content_btu_per_cf,
+            propane_heat_content_btu_per_cf=propane_heat_content,
+            existing=existing, is_tie_in=bool(oneline.get("is_tie_in")),
+            breakdown=bool(oneline.get("breakdown")), assume_written=True,
+            layout=bool(oneline.get("draw")))
+        con.emit(gas_console.gate(prepared["gate"]),
+                 gas_console.gate_md(prepared["gate"]))
+        if prepared["layout_failed"]:
+            con.emit(gas_console.layout_diagnostic(prepared["sch"],
+                                                   prepared["lay"]),
+                     gas_console.layout_diagnostic_text(prepared["sch"],
+                                                        prepared["lay"]))
+        if not prepared["ok"]:
+            stop = prepared["stop"].replace(
+                "The One-Line was not drawn", "Nothing was sized or drawn")
+            con.say("Stopped before any change: the piping is not "
+                    "complete. See the One-Line check above.", "error")
+            return _alert(stop, "Gas Sizer - Piping Not Complete")
+
     # STEP 6 - Pre-sizing validation warning. 0 MBH and unnamed fixtures
     # stopped the run above (fixture_stop); nothing here tests them again.
     fixture_nodes = pipe_graph.gas_fixtures(graph)
@@ -641,8 +713,27 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
         con.say("Plan only (write=False): nothing was written.")
         return outcome
 
+    after_writes = None
+    if prepared is not None and oneline.get("draw"):
+        name = oneline_run.view_name()
+
+        def after_writes():
+            # inside the sizes' group: one undo. A drawing that fails rolls
+            # back its own transactions and the sizes stay.
+            try:
+                return {"name": name,
+                        "drawn": oneline_run.draw(doc, prepared, name,
+                                                  con.logger)}
+            except Exception as ex:
+                revit_helpers._log_entry("ERROR", "gas_sizer_draw", None,
+                                         "Drawing failed: {}".format(ex))
+                return {"name": name, "error": revit_helpers.exc_text(ex)}
+
     outcome["writes"] = _write_sizes(doc, con, graph, result, existing_check,
-                                     new_construction, run_step)
+                                     new_construction, run_step,
+                                     after_writes=after_writes)
+    if prepared is not None:
+        _report_drawing(con, outcome, prepared, prv_warnings)
     if outcome["writes"].get("pipe_transaction_error"):
         return _alert(
             "The pipe sizes could not be committed and Revit rolled them "
@@ -650,6 +741,43 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
                 outcome["writes"]["pipe_transaction_error"]),
             "Size Gas - Transaction Error")
     return outcome
+
+
+def not_resized_count(writes):
+    """Pipes, fittings and stubs Gas Sizer could not resize, from the
+    write counts. Pure."""
+    if not writes:
+        return 0
+    fit = writes.get("fittings") or {}
+    pipes = [r for r in (writes.get("pipe_failures") or [])]
+    return (len(pipes) + len(fit.get("failure_rows") or [])
+            + int(writes.get("stub_failures") or 0))
+
+
+def _report_drawing(con, outcome, prepared, prv_warnings):
+    """Gas Sizer: the One-Line console sections after the writes, or why
+    there is no diagram."""
+    writes = outcome.get("writes") or {}
+    after = writes.get("after")
+    if after is None:
+        if writes.get("rolled_back"):
+            con.say("The One-Line was not drawn: the pipe sizes were rolled "
+                    "back.", "warn")
+        return
+    if after.get("error"):
+        con.say("The One-Line could not be drawn ({0}). The sizes were "
+                "kept; run Gas Sizer again for the diagram.".format(
+                    after["error"]), "warn")
+        return
+    extra = list(prv_warnings)
+    missed = not_resized_count(writes)
+    if missed:
+        extra.append("{0} element(s) were not resized. The diagram shows the "
+                     "sizes Gas Sizer requires.".format(missed))
+    oneline_run.report(con.emit, prepared, after["drawn"], after["name"],
+                       extra)
+    outcome["view"] = after["drawn"]["view"]
+    outcome["view_name"] = after["name"]
 
 
 def _existing_warning(existing_check):
@@ -706,13 +834,15 @@ def _run_group(run_step, doc, fn):
 
 
 def _write_sizes(doc, con, graph, result, existing_check, new_construction,
-                 run_step=None):
+                 run_step=None, after_writes=None):
     """STEPS 7 to 9: pipes, fittings, fixture stubs, every element in its
     own transaction inside one group (one undo; Colin, 2026-12-02). A pipe
     whose size Revit rolls back undoes the whole group and the run ends:
     nothing is kept. A fitting or stub that fails is one row; the rest
-    stay. Returns the counts for the envelope; rolled_back names the steps
-    Revit rolled back and transaction_errors gives their text."""
+    stay. after_writes() (Gas Sizer's drawing) runs inside the same group
+    once the pipes are kept; its return value is "after" in the result.
+    Returns the counts for the envelope; rolled_back names the steps Revit
+    rolled back and transaction_errors gives their text."""
     approaches = ("RBS_PIPE_NOMINAL_DIAMETER, RBS_PIPE_DIAMETER_PARAM, "
                   "LookupParameter(Diameter)")
     con.emit(gas_console.write_start(approaches),
@@ -724,7 +854,7 @@ def _write_sizes(doc, con, graph, result, existing_check, new_construction,
     # Pipes are sorted (new, existing audit, fixture stubs) before anything
     # is written; the existing pipe audit is reads only.
     w = _classify_pipes(graph, result, doc)
-    state = {"fit": None, "st": None}
+    state = {"fit": None, "st": None, "after": None}
 
     def writes():
         _write_pipe_sizes(doc, w, run_step)
@@ -741,6 +871,8 @@ def _write_sizes(doc, con, graph, result, existing_check, new_construction,
         # STEP 9 - fixture stub pipes, after their caps were sized
         state["st"] = _write_stub_sizes(doc, graph, w["skipped_stubs"],
                                         run_step)
+        if after_writes is not None:
+            state["after"] = after_writes()
         return None
 
     kept, group_error = _run_group(run_step, doc, writes)
@@ -809,6 +941,7 @@ def _write_sizes(doc, con, graph, result, existing_check, new_construction,
         "pipe_transaction_error": w["error"],
         "rolled_back": rolled_back,
         "transaction_errors": tx_errors,
+        "after": state["after"] if kept else None,
     }
 
 

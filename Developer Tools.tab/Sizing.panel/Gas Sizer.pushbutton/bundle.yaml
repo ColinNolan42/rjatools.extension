@@ -1,0 +1,9 @@
+title: Gas Sizer
+tooltip: >
+  Click, choose the pipe material and IFGC table, then select the gas meter
+  (or the first new gas pipe on an existing building). Sizes all gas piping
+  per the IFGC Appendix A Longest Run Method, writes the sizes into the model
+  and, with Draw One-Line diagram ticked, draws the gas piping one-line
+  diagram on a new drafting view. Every gas fixture needs a FIXTURE_NAME and
+  a GAS_LOAD_MBH above 0, and the piping must be complete (no open ends or
+  disconnected elements), or nothing is changed. One undo takes it all back.
