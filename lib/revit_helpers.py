@@ -319,6 +319,17 @@ def get_element_type_name(element):
     return None
 
 
+def get_category_name(element):
+    """The element's Category name ("Pipe Fittings", "Mechanical
+    Equipment"), or None. Category.Name is read off the Category object,
+    not the element, so the IronPython .Name hazard does not apply."""
+    try:
+        category = element.Category
+        return category.Name if category is not None else None
+    except Exception:
+        return None
+
+
 def get_element_family_name(element):
     """Return an element's FAMILY name, or None. Same .Name hazard as above."""
     fn = "get_element_family_name"

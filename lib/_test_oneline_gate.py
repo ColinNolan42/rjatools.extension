@@ -268,5 +268,42 @@ class Gate(unittest.TestCase):
         self.assertEqual(res["warnings"][0]["code"], "non_gas")
 
 
+class EquipmentWithoutCap(unittest.TestCase):
+    """G12-MB (Colin, 2026-12-02): equipment piped straight to gas with no
+    cap is refused with "use a gas fixture cap", not "Fitting ... has an
+    open connector"; a real fitting keeps the fitting wording."""
+
+    def _rtu(self, kind, category):
+        s = copy.deepcopy(G3C)
+        n = s["nodes"][CB1]
+        n.update(kind=kind, category=category, is_gas_fixture=False,
+                 family="Rooftop AC Unit", name="", load_mbh=0.0)
+        n["connectors"] = list(n.get("connectors") or []) + [
+            {"to": None, "xyz": None}]
+        return gate.check(s)
+
+    def test_rtu_typed_fitting_asks_for_a_cap(self):
+        res = self._rtu("fitting", "Mechanical Equipment")
+        e = [x for x in res["errors"] if x["id"] == int(CB1)]
+        self.assertEqual([x["code"] for x in e], ["end_not_fixture"])
+        self.assertIn("Use a gas fixture cap", e[0]["text"])
+        self.assertIn("Rooftop AC Unit 3618461 is piped straight", e[0]["text"])
+
+    def test_one_connector_equipment_asks_for_a_cap(self):
+        res = self._rtu("fixture", "Mechanical Equipment")
+        e = [x for x in res["errors"] if x["id"] == int(CB1)]
+        self.assertIn("Use a gas fixture cap", e[0]["text"])
+
+    def test_pipe_fitting_keeps_the_fitting_wording(self):
+        res = self._rtu("fitting", "Pipe Fittings")
+        e = [x for x in res["errors"] if x["id"] == int(CB1)]
+        self.assertEqual([x["code"] for x in e], ["open_fitting"])
+
+    def test_no_category_keeps_the_fitting_wording(self):
+        res = self._rtu("fitting", "")
+        e = [x for x in res["errors"] if x["id"] == int(CB1)]
+        self.assertEqual([x["code"] for x in e], ["open_fitting"])
+
+
 if __name__ == "__main__":
     unittest.main()

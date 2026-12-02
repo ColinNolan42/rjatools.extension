@@ -84,6 +84,14 @@ def _short(warns, limit=READ_WARNINGS_LIMIT):
     return out
 
 
+def _category(element):
+    """Category name for the gate (a piping part or equipment), or ""."""
+    if element is None:
+        return ""
+    import revit_helpers
+    return revit_helpers.get_category_name(element) or ""
+
+
 def _phase_name(doc, element, warns=None):
     """Created phase name of an element, or None. Never raises; a failed
     read is logged (Rule 6, review n46)."""
@@ -192,6 +200,7 @@ def snapshot(graph, doc, table_id, sizing_result=None,
             "id": nid,
             "kind": n.node_type,
             "family": n.family_name or "",
+            "category": _category(getattr(n, "element", None)),
             "xyz": _xyz(n.location_xyz),
             "is_elbow": bool(n.is_elbow),
             "is_tee": bool(n.node_type == "tee" and not n.is_gas_fixture

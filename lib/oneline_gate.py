@@ -35,6 +35,26 @@ SIZING_CODES = ("sizing_error", "unsized", "size_unreadable", "size_mismatch")
 # Gas sized EHD-25 reads back as EHD-23. Half the smallest step between two
 # sizes in any table (1/4 to 3/8 K&L, 0.125 in.) is 0.0625.
 DIAMETER_TOL_IN = 0.05
+# Categories of piping parts (fittings, valves, regulators). A node of any
+# other category typed "fitting" or "tee" by its connector count is
+# equipment piped straight to gas (an RTU with a condensate connector).
+PIPING_CATEGORY_WORDS = ("Fitting", "Accessor")
+CAP_HINT = ("Use a gas fixture cap (RJA- Gas Equipment Cap) with a "
+            "FIXTURE_NAME and GAS_LOAD_MBH at the equipment")
+
+
+def is_piping_part(node):
+    """True for a pipe fitting or accessory, and when the category was not
+    read (older snapshots keep the fitting wording)."""
+    category = node.get("category") or ""
+    if not category:
+        return True
+    return any(w in category for w in PIPING_CATEGORY_WORDS)
+
+
+def _no_cap_text(nid, family):
+    return ("{0} {1} is piped straight to the gas line. {2}.".format(
+        family or "Element", nid, CAP_HINT))
 
 # The words around the reasons, by the tool that runs the gate (Gas Sizer,
 # 2026-12-02): Gas Sizer runs the gate BEFORE it writes, so a refusal means
@@ -161,14 +181,26 @@ def check(snap, tool=None):
         if kind in ("tee", "fitting"):
             for c in n.get("connectors") or []:
                 if c.get("to") is None:
-                    _err(errors, "open_fitting", nid,
-                         "Fitting {0} ({1}) has an open connector.".format(
-                             nid, n.get("family") or "fitting"))
+                    if (is_piping_part(n) or n.get("is_gas_fixture")
+                            or n.get("is_prv")):
+                        _err(errors, "open_fitting", nid,
+                             "Fitting {0} ({1}) has an open connector.".format(
+                                 nid, n.get("family") or "fitting"))
+                    else:
+                        # equipment piped straight to gas, no cap (Colin,
+                        # 2026-12-02, G12-MB)
+                        _err(errors, "end_not_fixture", nid,
+                             _no_cap_text(nid, n.get("family")))
                     break
         if kind == "fixture" and not n.get("is_gas_fixture"):
-            _err(errors, "end_not_fixture", nid,
-                 "Element {0} ({1}) ends the run but is not a gas fixture "
-                 "(no GAS_LOAD_MBH).".format(nid, n.get("family") or "?"))
+            if is_piping_part(n):
+                _err(errors, "end_not_fixture", nid,
+                     "Element {0} ({1}) ends the run but is not a gas "
+                     "fixture (no GAS_LOAD_MBH).".format(
+                         nid, n.get("family") or "?"))
+            else:
+                _err(errors, "end_not_fixture", nid,
+                     _no_cap_text(nid, n.get("family")))
 
     fixtures = [n for n in nodes.values() if n.get("is_gas_fixture")]
     if not fixtures:
