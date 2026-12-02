@@ -182,5 +182,42 @@ class AsciiSource(unittest.TestCase):
         self.assertIsNone(re.search(r'\bf"|\bf\'', src.decode("ascii")))
 
 
+class TestTotalFlow(unittest.TestCase):
+    """TOTAL FLOW line under TOTAL CONNECTED LOAD (Colin, 2026-12-02)."""
+
+    def test_natural_gas(self):
+        lines = gl.notes_lines("402.4(2)", 757, 117,
+                               heat_content_btu_per_cf=840.0)
+        i = [n for n, ln in enumerate(lines)
+             if ln.startswith("TOTAL CONNECTED LOAD")][0]
+        self.assertEqual(lines[i + 1], "TOTAL FLOW: 901 CFH (757 MBH x 1000 "
+                                       "/ 840 BTU/CF HEAT CONTENT)")
+
+    def test_sea_level_cfh_equals_mbh(self):
+        self.assertIn("TOTAL FLOW: 500 CFH",
+                      gl.flow_line("402.4(2)", 500, 1000.0))
+
+    def test_tie_in_uses_the_total(self):
+        lines = gl.notes_lines("402.4(9)", 270, 120, existing_mbh=400,
+                               heat_content_btu_per_cf=840.0)
+        self.assertIn("TOTAL FLOW: 798 CFH (670 MBH x 1000 / 840 BTU/CF "
+                      "HEAT CONTENT)", lines)
+
+    def test_propane_cfh_table(self):
+        self.assertEqual(gl.flow_line("402.4(37)", 300, 840.0),
+                         "TOTAL FLOW: 120 CFH (300 MBH x 1000 / 2500 BTU/CF "
+                         "HEAT CONTENT)")
+
+    def test_mbh_table_has_no_line(self):
+        self.assertIsNone(gl.flow_line("402.4(25)", 300, 840.0))
+        lines = gl.notes_lines("402.4(25)", 300, 50,
+                               heat_content_btu_per_cf=840.0)
+        self.assertFalse(any(ln.startswith("TOTAL FLOW") for ln in lines))
+
+    def test_no_heat_content_no_line(self):
+        lines = gl.notes_lines("402.4(2)", 757, 117)
+        self.assertFalse(any(ln.startswith("TOTAL FLOW") for ln in lines))
+
+
 if __name__ == "__main__":
     unittest.main()

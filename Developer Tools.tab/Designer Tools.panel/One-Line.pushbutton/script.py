@@ -195,7 +195,9 @@ def main():
         table_id, new_mbh, snap["longest_run_ft"], downstream_table_id=down_id,
         existing_mbh=(existing["load_mbh"]
                       if tie_in.existing_for_sizing(existing) else None),
-        zones=(snap.get("sizing") or {}).get("zones"))
+        zones=(snap.get("sizing") or {}).get("zones"),
+        heat_content_btu_per_cf=heat,
+        propane_heat_content_btu_per_cf=propane)
     lay = oneline_layout.layout(sch, notes=notes)
     if any(l.startswith("LAYOUT FAILED") for l in lay["log"]):
         _emit(gas_console.layout_diagnostic(sch, lay),

@@ -27,6 +27,7 @@ Pure Python, no Revit import. IronPython 2.7 and CPython 3. ASCII source.
 import math
 
 import gas_tables
+import sizing_engine
 
 
 # ---------------------------------------------------------------------------
@@ -57,6 +58,11 @@ NOTES_TEMPLATE_TIE_IN = [
     "TOTAL CONNECTED LOAD: {total_mbh} MBH",
     "TOTAL DEVELOPED LENGTH: {developed_ft}'",
 ]
+
+# Under TOTAL CONNECTED LOAD on a CFH table (Colin, 2026-12-02). Left out
+# on an MBH table (402.4(25) to (36)): there is no CFH conversion.
+NOTES_FLOW_LINE = ("TOTAL FLOW: {cfh} CFH ({total_mbh} MBH x 1000 / "
+                   "{heat} BTU/CF HEAT CONTENT)")
 
 EXISTING_APPLIANCES = ["TO EXISTING", "APPLIANCES"]
 # the hood gas shutoff, interlocked with the fire suppression (2026-11-19)
@@ -208,8 +214,26 @@ def zone_runs_text(zones):
     return NOTES_PRV_RUNS.format(meter_ft=_ft(zones[0]), prv_ft=prv) + "'"
 
 
+def flow_line(table_id, total_mbh, heat_content_btu_per_cf,
+              propane_heat_content_btu_per_cf=None):
+    """The TOTAL FLOW notes line, or None (no heat content given, or an
+    MBH table). Whole CFH and BTU/CF, CFH = MBH x 1000 / heat content."""
+    if heat_content_btu_per_cf is None:
+        return None
+    heat = sizing_engine.heat_content_for_table(
+        table_id, heat_content_btu_per_cf, propane_heat_content_btu_per_cf)
+    if not heat:
+        return None
+    total = float(total_mbh or 0.0)
+    return NOTES_FLOW_LINE.format(
+        cfh="{0:.0f}".format(sizing_engine.mbh_to_cfh(total, float(heat))),
+        total_mbh=mbh_number(total), heat="{0:.0f}".format(float(heat)))
+
+
 def notes_lines(table_id, total_mbh, developed_ft, downstream_table_id=None,
-                template=None, existing_mbh=None, zones=None):
+                template=None, existing_mbh=None, zones=None,
+                heat_content_btu_per_cf=None,
+                propane_heat_content_btu_per_cf=None):
     """Notes block lines from NOTES_TEMPLATE and the table's own text.
 
     Inlet pressure and drop come from the table JSON (402.4(2): LESS THAN
@@ -218,6 +242,10 @@ def notes_lines(table_id, total_mbh, developed_ft, downstream_table_id=None,
     template states existing, new and total.
     zones (Size Gas's result["zones"]) adds the developed length used on
     each side of a mid stream PRV to the PRV line.
+    heat_content_btu_per_cf (the dialog's natural gas heat content): adds
+    TOTAL FLOW in CFH under TOTAL CONNECTED LOAD, through
+    sizing_engine.heat_content_for_table (a propane CFH table uses the
+    propane heat content; an MBH table gets no line).
     """
     inlet, drop, material = _table_texts(table_id)
     new_mbh = float(total_mbh or 0.0)
@@ -236,6 +264,12 @@ def notes_lines(table_id, total_mbh, developed_ft, downstream_table_id=None,
         template = (NOTES_TEMPLATE_TIE_IN if existing_mbh is not None
                     else NOTES_TEMPLATE)
     lines = [ln.format(**fields) for ln in template]
+    flow = flow_line(table_id, total, heat_content_btu_per_cf,
+                     propane_heat_content_btu_per_cf)
+    if flow:
+        at = [i for i, ln in enumerate(lines)
+              if ln.startswith("TOTAL CONNECTED LOAD")]
+        lines.insert(at[0] + 1 if at else len(lines), flow)
     if downstream_table_id:
         d_inlet, d_drop, _m = _table_texts(downstream_table_id)
         lines.append(NOTES_PRV_LINE.format(
