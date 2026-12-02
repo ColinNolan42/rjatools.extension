@@ -479,9 +479,14 @@ def fixture_stop_message(graph, limit=None):
              "drawn.",
              ""]
     for d in errors:
+        name = _name_text(d.get("name"))
+        text = str(d.get("message") or d.get("kind") or "").rstrip(".")
+        unnamed = not name or name.upper() == "UNNAMED"
+        if unnamed and d.get("kind") != "no_name":
+            # both faults on one line (Colin, 2026-12-02, G8-5)
+            text = "no FIXTURE_NAME, " + text
         lines.append("  {0}  {1}: {2}.".format(
-            d.get("element_id"), _name_text(d.get("name")) or "UNNAMED",
-            str(d.get("message") or d.get("kind") or "").rstrip(".")))
+            d.get("element_id"), name or "UNNAMED", text))
     if extra:
         lines.append("  ... and {0} more, listed in the console.".format(
             extra))

@@ -158,7 +158,8 @@ def _run_button(doc, uidoc, output, sizer):
 
     start = resolve_start(doc, selected_element, settings)
     if start["stop"]:
-        ui_helpers.rja_alert(title, start["stop"], "error")
+        ui_helpers.rja_alert(start.get("title") or title, start["stop"],
+                             "error")
         return False
 
     inputs = {"selected": "Element ID {}".format(
@@ -617,7 +618,8 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
             propane_heat_content_btu_per_cf=propane_heat_content)
     except ValueError as e:
         con.say("Sizing ERROR: {}".format(str(e)), "error")
-        return _alert("Sizing failed:\n\n{}".format(str(e)),
+        return _alert("Sizing failed. Nothing was sized or drawn.\n\n"
+                      "{}".format(str(e)),
                       tool_title + " - Sizing Error")
     outcome["result"] = result
 

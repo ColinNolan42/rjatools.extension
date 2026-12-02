@@ -420,6 +420,46 @@ def _build_zone_contexts(graph, table_id, downstream_table_id, overall_run_ft):
     return contexts
 
 
+def _largest_size(table_id, run_ft, sizes):
+    """(size, capacity) of the largest size the table lists at this run, or
+    None."""
+    for size in reversed(list(sizes)):
+        try:
+            return size, gas_tables.get_capacity(table_id, run_ft, size)
+        except ValueError:
+            continue
+    return None
+
+
+def capacity_error_text(errors):
+    """One line per demand and table limit, with the pipes that carry it
+    (Colin, 2026-12-02, G8-1: six identical lines for one main), then what
+    to do."""
+    groups = []
+    seen = {}
+    for e in errors:
+        key = (e["demand"], e["row_ft"], e["table_id"])
+        if key not in seen:
+            seen[key] = len(groups)
+            groups.append((e, []))
+        groups[seen[key]][1].append(str(e["pipe_id"]))
+    lines = []
+    for e, ids in groups:
+        big = e.get("largest")
+        limit = ""
+        if big:
+            limit = " ({0}, {1:g} {2})".format(
+                big[0], float(big[1]), e.get("units") or "CFH")
+        lines.append(
+            "{0} is more than the largest pipe on Table {1} at the {2:.0f} ft "
+            "row{3}. Pipe{4} {5}.".format(
+                e["demand"], e["table_id"], e["row_ft"], limit,
+                "s" if len(ids) > 1 else "", ", ".join(ids)))
+    lines.append("")
+    lines.append("Use a higher pressure table, or size per IFGC A104.")
+    return "\n".join(lines)
+
+
 def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
                  heat_content_btu_per_cf=None, downstream_table_id=None,
                  propane_heat_content_btu_per_cf=None):
@@ -511,8 +551,12 @@ def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
 
     longest_run_ft = graph.longest_run["total_length_feet"]
     if longest_run_ft <= 0:
+        name = (graph.longest_run.get("farthest_fixture_name") or "").strip()
         raise ValueError(
-            "Longest run is 0 ft. Verify meter connection and traversal.")
+            "The longest run is 0 ft: {0} is connected straight to the meter "
+            "outlet with no pipe between them. Draw the gas pipe from the "
+            "meter to the fixture cap, then run Gas Sizer again.".format(
+                name or "the fixture"))
 
     if table_id is None:
         table_id = gas_tables.select_table(inlet_pressure_psi, pipe_material)
@@ -663,10 +707,11 @@ def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
             else:
                 demand_text = "{:.1f} MBH ({:.1f} CFH)".format(
                     float(demand_mbh), float(demand_cfh_effective))
-            sizing_errors.append(
-                "Pipe {}: demand {} exceeds max table capacity at {:.0f} ft "
-                "in Table {}.".format(
-                    edge.element_id, demand_text, float(e_row_ft), e_table_id))
+            sizing_errors.append({
+                "pipe_id": edge.element_id, "demand": demand_text,
+                "row_ft": float(e_row_ft), "table_id": e_table_id,
+                "largest": _largest_size(e_table_id, e_run_ft, e_sizes),
+                "units": e_units})
             continue
 
         selected, upsized = _apply_minimum(selected, e_sizes)
@@ -687,9 +732,7 @@ def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
         })
 
     if sizing_errors:
-        raise ValueError(
-            "Sizing failed for {} pipe(s):\n{}".format(
-                len(sizing_errors), "\n".join(sizing_errors)))
+        raise ValueError(capacity_error_text(sizing_errors))
 
     ordered_keys = [meter_key] + sorted(
         k for k in contexts if k != meter_key)

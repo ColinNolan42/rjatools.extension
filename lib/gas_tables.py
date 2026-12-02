@@ -833,9 +833,9 @@ def get_length_row(table_id, length_ft):
     if selected is None:
         max_len = available_lengths[-1]
         raise ValueError(
-            "Pipe length " + str(L) + " ft exceeds the maximum row of " +
-            str(max_len) + " ft in Table " + table_id + ". "
-            "Engineering calculations per IFGC A104 are required."
+            "The longest run, {0:.2f} ft, is past the maximum row of "
+            "{1} ft in Table {2}. Engineering calculations per IFGC A104 "
+            "are required.".format(float(L), max_len, table_id)
         )
 
     return selected, list(data[str(selected)])

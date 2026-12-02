@@ -138,6 +138,12 @@ class TestWalkUsesTheRule(unittest.TestCase):
         self.assertNotIn("  6  ", msg)
         self.assertIn("UNNAMED: No FIXTURE_NAME (load 90 MBH)", msg)
 
+    def test_unnamed_zero_load_says_both(self):
+        # G8-5 (Colin, 2026-12-02): an unnamed 0 MBH cap names both faults
+        g = self._build([{"GAS_LOAD_MBH": 0.0}])
+        self.assertIn("  3  UNNAMED: no FIXTURE_NAME, GAS_LOAD_MBH is 0.",
+                      pipe_graph.fixture_stop_message(g))
+
     def test_existing_prefix_zero_load(self):
         g = self._build([{"GAS_LOAD_MBH": 0.0, "FIXTURE_NAME": "(E) WH-1"}])
         self.assertEqual(g.data_errors[0]["message"],
