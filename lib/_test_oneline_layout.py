@@ -632,5 +632,40 @@ class BenchLayoutFixes(unittest.TestCase):
         self.assertLess(checks, 500)
 
 
+class MidStreamPrvBetweenLabels(unittest.TestCase):
+    """G4 (Colin, 2026-12-02): the mid stream PRV is drawn between the
+    upstream label and the downstream label (1"G 39', PRV, 2"G 30'). It
+    used to sit near the start of the upstream Segment, ahead of its
+    label, so the 1 in. pipe read as downstream of the regulator."""
+
+    def test_prv_sits_between_its_two_labels(self):
+        s = _snap([(1, "meter", [0, 0, 9]), (2, "tee", [30, 0, 9]),
+                   (3, "fitting", [60, 0, 9],
+                    {"is_prv": True, "is_midstream_prv": True}),
+                   (4, "tee", [80, 0, 9]),
+                   (5, "fixture", [120, 0, 9],
+                    {"name": "UH-B1", "load_mbh": 400.0}),
+                   (6, "fixture", [30, -10, 9],
+                    {"name": "UH-A2", "load_mbh": 250.0}),
+                   (7, "fixture", [80, -10, 9],
+                    {"name": "UH-B3", "load_mbh": 400.0})],
+                  [(10, 1, 2, 30.0, "1-1/4", 1050.0),
+                   (11, 2, 3, 30.0, "1", 800.0),
+                   (12, 3, 4, 20.0, "2", 800.0),
+                   (13, 4, 5, 40.0, "1-1/2", 400.0),
+                   (14, 2, 6, 10.0, "3/4", 250.0),
+                   (15, 4, 7, 10.0, "1-1/2", 400.0)],
+                  path=[1, 10, 2, 11, 3, 12, 4, 13, 5], run=120.0)
+        out = L.layout(S.build(s), notes=["NOTE"] * 7)
+        self.assertFalse(L.failed(out["log"]))
+        self.assertEqual(L.all_clashes(out["prims"]), [])
+        prv = [p for p in out["prims"] if p["t"] == "symbol"
+               and p.get("role") == "prv" and str(p.get("node")) == "3"][0]
+        lab = dict((p["lines"][0], p["box"]) for p in out["prims"]
+                   if p["t"] == "text" and p.get("role") == "seg")
+        self.assertLess(lab["1\"G, 30'"][2], prv["box"][0])
+        self.assertGreater(lab["2\"G, 23'"][0], prv["box"][2])
+
+
 if __name__ == "__main__":
     unittest.main()

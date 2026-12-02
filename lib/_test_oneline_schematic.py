@@ -431,8 +431,13 @@ class Synthetic(unittest.TestCase):
                    (3, "fixture", [40, 0, 0], {"name": "RTU-1", "load_mbh": 100.0})],
                   [(10, 1, 2, 10.0, "1", 100.0), (11, 2, 3, 30.0, "1", 100.0)])
         sch = S.build(s)
-        seg = sch["segments"][sch["root"]["segments"][0]]
-        self.assertEqual([v["kind"] for v in seg["valves"]], ["prv"])
+        # the mid stream PRV is the zone boundary: the run splits there
+        # and the PRV starts the downstream Segment, even at the same size,
+        # so it is drawn between the two labels (G4, Colin 2026-12-02)
+        segs = [sch["segments"][i] for i in sch["root"]["segments"]]
+        self.assertEqual([[v["kind"] for v in g["valves"]] for g in segs],
+                         [[], ["prv"]])
+        self.assertEqual(segs[1]["start_node"], 2)
         self.assertIsNone(sch["root"]["end"]["modeled_prv_id"])
 
     def test_isolation_valve_recorded(self):

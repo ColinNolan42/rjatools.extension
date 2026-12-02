@@ -321,9 +321,25 @@ class _Builder(object):
             if node.get("xyz"):
                 seg["trail"].append(node["xyz"])
             vk = _valve_kind(node)
+            midstream = bool(node.get("is_midstream_prv"))
+            if vk == "prv" and midstream:
+                # A mid stream PRV is the zone boundary: the Segment ends at
+                # it and the next one starts with it, so the diagram reads
+                # upstream label, PRV, downstream label. Valves are drawn
+                # near the start of their Segment, so a PRV kept on the
+                # upstream Segment sat ahead of that Segment's label (G4,
+                # Colin 2026-12-02).
+                self._close(seg, y)
+                seg = self._new_seg(y, kind)
+                br["segments"].append(seg["id"])
+                seg["valves"].append({"kind": vk, "node_id": y,
+                                      "midstream": True})
+                prev = y
+                hop = legs[0]
+                continue
             if vk:
                 seg["valves"].append({"kind": vk, "node_id": y,
-                                      "midstream": bool(node.get("is_midstream_prv"))})
+                                      "midstream": midstream})
             nxt = legs[0]
             if nxt[0] == "edge":
                 nsize = label_size(g.edge(nxt[1]))

@@ -928,14 +928,17 @@ class _Engine(object):
 
     def _valve_cols(self, seg, avail_ft):
         """Extra whole columns a Segment's horizontal piece of avail_ft needs
-        for its valves and, after the last one, its label (0 without
-        valves)."""
+        for its valves and, after the last one, its label; without valves,
+        for its label alone (a Segment before the last that rises from the
+        meter keeps a short piece once a mid stream PRV starts the next
+        Segment, G13-MC 2026-12-02)."""
         k = len(seg.get("valves") or [])
-        if not k:
-            return 0
         w, _h = _text_size(seg.get("label") or [""])
-        need = (VALVE_FROM_START_FT + (k - 1) * VALVE_PITCH_FT +
-                max(PRV_HALF_L, ISO_HALF_L) + w + 2.0 * LABEL_GAP_FT)
+        if not k:
+            need = w + 2.0 * LABEL_GAP_FT
+        else:
+            need = (VALVE_FROM_START_FT + (k - 1) * VALVE_PITCH_FT +
+                    max(PRV_HALF_L, ISO_HALF_L) + w + 2.0 * LABEL_GAP_FT)
         if need <= avail_ft + 1e-6:
             return 0
         return int(math.ceil((need - avail_ft) / COL_FT - 1e-9))
