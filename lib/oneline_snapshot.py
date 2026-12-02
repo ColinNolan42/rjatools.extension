@@ -152,9 +152,27 @@ def _edge_table(edge, table_id, downstream_table_id, sizing_result):
     return table_id
 
 
+def assume_sizes_written(edges):
+    """Take every new construction pipe with a required size at that size,
+    as it will be once Gas Sizer writes it (size and diameter). Existing
+    pipe keeps its modeled size. Changes edges in place; returns it."""
+    for e in edges.values():
+        need = e.get("required_size")
+        inches = sizing_engine.NOMINAL_TO_INCHES.get(need) if need else None
+        if e.get("is_new") is not False and inches is not None:
+            e["size"] = need
+            e["diameter_in"] = _r(inches)
+    return edges
+
+
 def snapshot(graph, doc, table_id, sizing_result=None,
-             downstream_table_id=None):
-    """Plain dict snapshot of the graph for the One-Line pure layers."""
+             downstream_table_id=None, assume_written=False):
+    """Plain dict snapshot of the graph for the One-Line pure layers.
+
+    assume_written (Gas Sizer, 2026-12-02): the diagram is prepared BEFORE
+    the sizes are written, so every new construction pipe with a required
+    size is taken at that size (size and diameter), as it will be once
+    written. Existing pipe keeps its modeled size."""
     warns = []
     # levels first: their warning is one line and shall not be cut off by
     # a long list of per element phase warnings
@@ -207,6 +225,9 @@ def snapshot(graph, doc, table_id, sizing_result=None,
             "phase": _phase_name(doc, e.pipe, warns),
             "is_new": _is_new(doc, e.pipe, warns),
         }
+
+    if assume_written:
+        assume_sizes_written(edges)
 
     _place_joints(nodes, edges)
 

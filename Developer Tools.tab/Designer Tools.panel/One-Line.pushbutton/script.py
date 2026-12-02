@@ -14,11 +14,10 @@
 
 import os
 import sys
-import datetime
 import traceback
 
 from pyrevit import script
-from Autodesk.Revit.DB import Transaction, TransactionGroup
+from Autodesk.Revit.DB import TransactionGroup
 
 doc = __revit__.ActiveUIDocument.Document
 uidoc = __revit__.ActiveUIDocument
@@ -32,13 +31,8 @@ if _lib_dir not in sys.path:
 
 import console_report as cr        # noqa: E402
 import gas_console                 # noqa: E402
-import gas_labels                  # noqa: E402
 import gas_tables                  # noqa: E402
-import oneline_draw                # noqa: E402
-import oneline_gate                # noqa: E402
-import oneline_layout              # noqa: E402
-import oneline_schematic           # noqa: E402
-import oneline_snapshot            # noqa: E402
+import oneline_run                 # noqa: E402
 import pipe_graph                  # noqa: E402
 import revit_helpers               # noqa: E402
 import shared_params               # noqa: E402
@@ -174,81 +168,32 @@ def main():
     else:
         sizing_error = "no longest run (no gas fixture reached)"
 
-    snap = oneline_snapshot.snapshot(graph, doc, table_id,
-                                     sizing_result=result,
-                                     downstream_table_id=down_id)
-    snap["sizing_error"] = sizing_error
-    if result is not None and is_tie_in:
-        snap["existing_check"] = sizing_engine.check_existing_pipe(result, graph)
-
-    res = oneline_gate.check(snap)
-    _emit(gas_console.gate(res), gas_console.gate_md(res))
-    if not res["ok"]:
-        _alert("\n".join(oneline_gate.summary_lines(res, limit=12)), "error")
+    # snapshot, gate, schematic, notes, layout (lib/oneline_run, shared
+    # with Gas Sizer)
+    prepared = oneline_run.prepare(
+        graph, doc, table_id, result, sizing_error=sizing_error,
+        downstream_table_id=down_id, heat_content_btu_per_cf=heat,
+        propane_heat_content_btu_per_cf=propane, existing=existing,
+        is_tie_in=is_tie_in,
+        breakdown=bool(choice.get("developed_length_breakdown")))
+    _emit(gas_console.gate(prepared["gate"]),
+          gas_console.gate_md(prepared["gate"]))
+    if prepared["layout_failed"]:
+        _emit(gas_console.layout_diagnostic(prepared["sch"], prepared["lay"]),
+              gas_console.layout_diagnostic_text(prepared["sch"],
+                                                 prepared["lay"]))
+    if not prepared["ok"]:
+        _alert(prepared["stop"])
         return
-
-    # schematic and layout (pure)
-    sch = oneline_schematic.build(snap)
-    terms = oneline_schematic.terminals_in_order(sch)
-    new_mbh = sum(float(t["mbh"] or 0.0) for t in terms)
-    notes = gas_labels.notes_lines(
-        table_id, new_mbh, snap["longest_run_ft"], downstream_table_id=down_id,
-        existing_mbh=(existing["load_mbh"]
-                      if tie_in.existing_for_sizing(existing) else None),
-        zones=(snap.get("sizing") or {}).get("zones"),
-        heat_content_btu_per_cf=heat,
-        propane_heat_content_btu_per_cf=propane)
-    lay = oneline_layout.layout(sch, notes=notes)
-    if any(l.startswith("LAYOUT FAILED") for l in lay["log"]):
-        _emit(gas_console.layout_diagnostic(sch, lay),
-              gas_console.layout_diagnostic_text(sch, lay))
-        _alert(oneline_layout.failure_message(lay["log"]))
-        return
-
-    # Developed Length Breakdown (Outputs tick box, default off)
-    breakdown = None
-    if choice.get("developed_length_breakdown"):
-        breakdown = oneline_schematic.developed_breakdown(
-            sch, longest_run_ft=snap["longest_run_ft"],
-            elbow_ft=snap.get("elbow_equiv_ft"),
-            tee_ft=snap.get("tee_equiv_ft"))
 
     # draw: one undo
-    view_name = "Gas Piping One-Line - {0}".format(
-        datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S"))
+    view_name = oneline_run.view_name()
     tg = TransactionGroup(doc, "RJA Tools - Gas One-Line Diagram")
     tg.Start()
-    t1 = t2 = None
     try:
-        t1 = Transaction(doc, "One-Line symbols")
-        t1.Start()
-        syms, sym_rows = oneline_draw.ensure_symbols(doc)
-        t1.Commit()
-        t2 = Transaction(doc, "One-Line drafting view")
-        t2.Start()
-        view = oneline_draw.create_view(doc, view_name)
-        counts, draw_errors = oneline_draw.draw(doc, view, lay["prims"], syms)
-        if breakdown is not None:
-            # Developed Length Breakdown under the diagram. Fails soft: a
-            # table that cannot be drawn never costs the diagram.
-            try:
-                oneline_draw.draw_breakdown(doc, view, breakdown,
-                                            lay["bounds"])
-            except Exception as ex:
-                logger.error(traceback.format_exc())
-                draw_errors.append(
-                    "Developed Length Breakdown table not drawn: {0}".format(ex))
-        t2.Commit()
+        drawn = oneline_run.draw(doc, prepared, view_name, logger)
         tg.Assimilate()
     except Exception as ex:
-        # an open inner transaction is rolled back before the group
-        # (review n61); a failed rollback is logged, never passed over
-        for t in (t2, t1):
-            try:
-                if t is not None and t.HasStarted() and not t.HasEnded():
-                    t.RollBack()
-            except Exception as rb:
-                logger.error("Transaction rollback failed: {0}".format(rb))
         try:
             tg.RollBack()
         except Exception as rb:
@@ -257,25 +202,7 @@ def main():
         _alert("Drawing failed, nothing was kept:\n\n{0}".format(ex))
         return
 
-    # console
-    _emit(gas_console.symbols_table(sym_rows),
-          gas_console.symbols_table_md(sym_rows))
-    _emit(gas_console.oneline_summary(sch, snap, view_name),
-          gas_console.oneline_summary_md(sch, snap, view_name))
-    _emit(gas_console.length_check(sch, snap), "")
-    if breakdown is not None:
-        _emit(gas_console.developed_breakdown(breakdown),
-              gas_console.developed_breakdown_md(breakdown))
-    warns = prv_notes + list(sch["warnings"])
-    warns += [w["text"] for w in res["warnings"]]
-    warns += draw_errors
-    if counts.get("failed"):
-        warns.append("{0} item(s) could not be drawn.".format(counts["failed"]))
-    if warns:
-        _emit(gas_console.oneline_warnings(warns),
-              gas_console.oneline_warnings_md(warns))
-    _emit(gas_console.layout_diagnostic(sch, lay),
-          gas_console.layout_diagnostic_text(sch, lay))
+    oneline_run.report(_emit, prepared, drawn, view_name, prv_notes)
 
     # Open the new view only AFTER the command returns. Setting
     # uidoc.ActiveView inside the command left Revit 2024 (Grantham 4) and
@@ -283,7 +210,7 @@ def main():
     # the command never ending, Revit taking no input (2026-11-19).
     # RequestViewChange queues the switch for when Revit regains control.
     try:
-        uidoc.RequestViewChange(view)
+        uidoc.RequestViewChange(drawn["view"])
     except Exception as ex:
         logger.warning("Could not open the new view: {0}".format(ex))
         output.print_md("Open **{0}** from the Project Browser, Drafting "
