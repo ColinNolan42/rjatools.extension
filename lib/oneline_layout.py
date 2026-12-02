@@ -760,6 +760,8 @@ class _Engine(object):
         # label on the last piece (item 4), centered on its longest stretch
         # clear of valve and PRV symbols
         lines = seg["label"]
+        if not lines:
+            return prims
         w, h = _text_size(lines)
         best = (0.0, n)
         if cuts:

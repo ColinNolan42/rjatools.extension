@@ -401,6 +401,28 @@ class SizeGasSections(unittest.TestCase):
         self.assertIn("**Material:** Schedule 40 Steel",
                       gc.sizegas_inputs_md(self.INFO))
 
+    def test_regulator_on_the_meter_names_no_row(self):
+        # G13-MA (Colin, 2026-12-02): no pipe before the regulator
+        res = sample_result()
+        res["downstream_table_id"] = "402.4(10)"
+        res["zones"] = [
+            {"label": "Meter to regulator(s)", "table_id": "402.4(12)",
+             "run_ft": 0.0, "row_ft": 10, "empty": True,
+             "farthest_name": "no pipe, joined straight to the regulator"},
+            {"label": "After PRV 3", "table_id": "402.4(10)",
+             "run_ft": 69.73, "row_ft": 70, "farthest_name": "RTU-1"}]
+        p, _r = _cells(gc.sizing_basis(res, 400.0, 1, "CFH"))
+        text = "".join(p.text)
+        self.assertIn("none  (no pipe, the regulator is joined straight to "
+                      "the meter)", text)
+        self.assertIn("Table 402.4(12), no pipe, the regulator is joined "
+                      "straight to the meter", text)
+        self.assertNotIn("0.00 ft", text)
+        self.assertIn("69.73 ft (row 70 ft)", text)
+        self.assertEqual(gc._zone_line(res["zones"][0]),
+                         "Meter to regulator(s): Table 402.4(12), no pipe, the "
+                         "regulator is joined straight to the meter")
+
     def test_basis(self):
         res = sample_result()
         p, _r = _cells(gc.sizing_basis(res, 1694.0, 12, "CFH"))

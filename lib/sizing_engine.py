@@ -753,6 +753,7 @@ def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
              "run_ft":        c["run_ft"],
              "row_ft":        c["row_ft"],
              "farthest_name": c["farthest_name"],
+             "empty": bool(c.get("empty")),
              "heat_content_btu_per_cf": heat_content_for_table(
                  c["table_id"], heat_content_btu_per_cf,
                  propane_heat_content_btu_per_cf)}

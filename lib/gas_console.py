@@ -518,10 +518,24 @@ def inlet_pressure_text(result):
         return "{0} psi".format(result.get("inlet_pressure_psi"))
 
 
+NO_PIPE_TEXT = "no pipe, the regulator is joined straight to the meter"
+
+
+def _zone_empty(z):
+    return bool(z.get("empty"))
+
+
+def _table_row_text(result):
+    zones = result.get("zones") or []
+    if zones and _zone_empty(zones[0]):
+        return "none  ({0})".format(NO_PIPE_TEXT)
+    return "{0} ft  (longest run {1} ft rounded up)".format(
+        result["table_length_used_ft"], _f2(result["longest_run_ft"]))
+
+
 def _basis_rows(result, total_mbh, n_fixtures, units):
     rows = [("Table", result["table_id"]),
-            ("Table row", "{0} ft  (longest run {1} ft rounded up)".format(
-                result["table_length_used_ft"], _f2(result["longest_run_ft"]))),
+            ("Table row", _table_row_text(result)),
             ("Pipe material", result["pipe_material"]),
             ("Inlet pressure", inlet_pressure_text(result))]
     if result.get("downstream_table_id"):
@@ -529,6 +543,10 @@ def _basis_rows(result, total_mbh, n_fixtures, units):
             result["downstream_table_id"])))
         for z in result.get("zones") or []:
             heat = _zone_heat(result, z)
+            if _zone_empty(z):
+                rows.append(("  " + z["label"], "Table {0}, {1}".format(
+                    z["table_id"], NO_PIPE_TEXT)))
+                continue
             rows.append(("  " + z["label"],
                          "Table {0}, longest run {1} ft (row {2} ft), "
                          "farthest {3}, heat content {4}".format(
@@ -664,6 +682,9 @@ def _zone_groups(rows, result):
 
 
 def _zone_line(z):
+    if _zone_empty(z):
+        return "{0}: Table {1}, {2}".format(z["label"], z["table_id"],
+                                            NO_PIPE_TEXT)
     return ("{0}: Table {1}, longest run (developed length) {2} ft, table "
             "row {3} ft, farthest {4}".format(
                 z["label"], z["table_id"], _f2(z["run_ft"]), z["row_ft"],
@@ -1117,6 +1138,10 @@ def _summary_rows(info, rolled_back=None):
         info.get("propane_heat_content"))))
     if info.get("downstream"):
         for z in info.get("zones") or []:
+            if _zone_empty(z):
+                rows.append((z["label"], "Table {0}, {1}".format(
+                    z["table_id"], NO_PIPE_TEXT)))
+                continue
             text = "Table {0}, run {1} ft (row {2} ft)".format(
                 z["table_id"], _f2(z["run_ft"]), z["row_ft"])
             if "heat_content_btu_per_cf" in z:

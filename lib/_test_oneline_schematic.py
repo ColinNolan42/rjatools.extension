@@ -334,6 +334,29 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(run({"is_transition": True}),
                          ['METER TO REDUCER, 2"G', 'REDUCER TO RTU-1, 1-1/2"G'])
 
+    def test_regulator_on_the_meter_segment_has_no_label(self):
+        # G13-MA (Colin, 2026-12-02): no pipe between the meter and the
+        # regulator; the empty Segment drew "0'" and read as a 0 ft pipe
+        s = _snap([(1, "meter", [0, 0, 0]),
+                   (2, "fitting", [0.5, 0, 0],
+                    {"is_prv": True, "is_midstream_prv": True}),
+                   (3, "fixture", [20, 0, 0],
+                    {"name": "RTU-1", "load_mbh": 400.0})],
+                  [(11, 2, 3, 19.5, "1-1/4", 400.0)],
+                  children={"1": [2]}, path=[1, 2, 11, 3], run=19.5)
+        sch = S.build(s)
+        segs = list(sch["segments"].values())
+        empty = [x for x in segs if not x["eids"]]
+        self.assertEqual(len(empty), 1)
+        self.assertEqual(empty[0]["label"], [])
+        piped = [x for x in segs if x["eids"]]
+        self.assertTrue(piped[0]["label"][0].startswith('1-1/4"G'))
+        import oneline_layout as L
+        out = L.layout(sch)
+        self.assertFalse(L.failed(out["log"]))
+        texts = [q["lines"] for q in out["prims"] if q["t"] == "text"]
+        self.assertNotIn(["0'", "400 MBH"], texts)
+
     def test_size_change_mid_run_splits(self):
         # meter 1 -> coupling 2 -> fixture 3; pipe 2" then 1-1/2"
         s = _snap([(1, "meter", [0, 0, 0]),

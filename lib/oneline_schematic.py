@@ -213,6 +213,10 @@ class _Builder(object):
         seg["label"] = gas_labels.segment_label(seg["size"], seg["length_ft"],
                                                 seg["mbh"],
                                                 seg.get("is_existing"))
+        if not seg["eids"]:
+            # no pipe: a regulator joined straight to the meter (G13-MA,
+            # Colin 2026-12-02); a "0'" label read as a 0 ft pipe
+            seg["label"] = []
 
     def _leg_dir(self, jid, hop):
         """Direction of a leg leaving junction jid, from a point at least
@@ -581,6 +585,8 @@ def _balance_trunk_labels(sch):
             ex["label"] = [gas_labels.pipe_label(ex.get("size_nominal"), n,
                                                  True),
                            ex["label"][1]]
+        elif not seg["eids"]:
+            seg["label_ft"] = n
         else:
             seg["label_ft"] = n
             seg["label"] = gas_labels.segment_label(seg["size"], n,
