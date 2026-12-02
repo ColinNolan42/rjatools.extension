@@ -2211,3 +2211,290 @@ def quiet_transaction_factory():
         return errors
 
     return factory, check
+
+
+# =============================================================================
+# FITTINGS: one element per transaction, one undo, joint check
+# (Gas Sizer plan section 2, Colin 2026-12-02)
+# =============================================================================
+# A sizer writes every pipe, fitting and stub in its own transaction
+# (run_each) inside one TransactionGroup (run_group), so one bad element is
+# one row, never a Revit dialog, and the whole size write is one undo. After
+# a fitting is resized, the joints it had before are compared with the ones
+# it has now (neighbour_ids, lost_neighbours); a joint that came apart is
+# held by sliding the fitting at most 6 in. along a pipe still joined to it
+# (hold_joint), else that one fitting is rolled back and named.
+
+SLIDE_MAX_FT = 0.5          # Colin, 2026-12-02: RJA piping is never over 3 in.
+SLIDE_AXIS_TOL_FT = 0.005   # the loose end shall lie on the slide line
+
+
+def neighbour_ids(element):
+    """Ids of the pipes and fittings joined to element's piping connectors,
+    skipping itself, MEP systems and deleted elements. Never raises."""
+    ids = set()
+    own = _safe_eid(element)
+    manager = _get_connector_manager(element)
+    if manager is None:
+        return ids
+    try:
+        connectors = list(manager.Connectors)
+    except Exception:
+        return ids
+    for c in connectors:
+        try:
+            if not _is_piping_connector(c) or not c.IsConnected:
+                continue
+            for ref in c.AllRefs:
+                owner = ref.Owner
+                if (owner is None or not is_valid_element(owner)
+                        or _is_mep_system(owner)):
+                    continue
+                oid = _safe_eid(owner)
+                if oid is not None and oid != own:
+                    ids.add(oid)
+        except Exception as exc:
+            _log_entry("WARNING", "neighbour_ids", own,
+                       "Connector read failed: {}".format(exc_text(exc)))
+    return ids
+
+
+def lost_neighbours(before, after):
+    """The neighbour ids joined before a resize and not after. Pure.
+    Compared by element id, so it does not depend on Connector.Id
+    surviving the resize."""
+    return set(before or ()) - set(after or ())
+
+
+def slide_vector(fit_xyz, end_xyz, axis_xyz, max_ft=SLIDE_MAX_FT,
+                 tol_ft=SLIDE_AXIS_TOL_FT):
+    """The move (x, y, z) in feet that puts a fitting connector at fit_xyz
+    onto a loose pipe end at end_xyz, sliding along axis_xyz only. Pure.
+
+    None when the end is off the slide line by more than tol_ft (a tee
+    branch or the second leg of an elbow cannot be closed by a slide) or
+    the slide is longer than max_ft. (0, 0, 0) when already there."""
+    ax = [float(v) for v in axis_xyz]
+    n = (ax[0] ** 2 + ax[1] ** 2 + ax[2] ** 2) ** 0.5
+    if n < 1e-9:
+        return None
+    ax = [v / n for v in ax]
+    gap = [float(end_xyz[i]) - float(fit_xyz[i]) for i in range(3)]
+    along = gap[0] * ax[0] + gap[1] * ax[1] + gap[2] * ax[2]
+    off = [gap[i] - along * ax[i] for i in range(3)]
+    if (off[0] ** 2 + off[1] ** 2 + off[2] ** 2) ** 0.5 > tol_ft:
+        return None
+    if abs(along) > max_ft + 1e-9:
+        return None
+    if abs(along) < 1e-9:
+        return (0.0, 0.0, 0.0)
+    return tuple(along * v for v in ax)
+
+
+def _xyz_tuple(p):
+    return (p.X, p.Y, p.Z)
+
+
+def _pipe_axis(pipe):
+    """Direction of a straight pipe as a tuple, or None."""
+    try:
+        curve = pipe.Location.Curve
+        a, b = curve.GetEndPoint(0), curve.GetEndPoint(1)
+        return (b.X - a.X, b.Y - a.Y, b.Z - a.Z)
+    except Exception:
+        return None
+
+
+def _open_piping_connectors(element):
+    manager = _get_connector_manager(element)
+    out = []
+    if manager is None:
+        return out
+    try:
+        connectors = list(manager.Connectors)
+    except Exception:
+        return out
+    for c in connectors:
+        try:
+            if _is_piping_connector(c) and not c.IsConnected:
+                out.append(c)
+        except Exception:
+            continue
+    return out
+
+
+def _connector_joined_to(element, other_id):
+    """element's piping connector joined to other_id, or None."""
+    manager = _get_connector_manager(element)
+    if manager is None:
+        return None
+    for c in manager.Connectors:
+        try:
+            if not _is_piping_connector(c) or not c.IsConnected:
+                continue
+            if any(_safe_eid(r.Owner) == other_id for r in c.AllRefs):
+                return c
+        except Exception:
+            continue
+    return None
+
+
+def hold_joint(doc, fitting, lost_ids, max_ft=SLIDE_MAX_FT):
+    """Rejoin the pipe a resize pulled off fitting, by sliding the fitting.
+    Call inside the fitting's own transaction. Returns (held, note).
+
+    The loose end is the lost pipe's open end nearest an open fitting
+    connector. The fitting may slide only along a NEW construction,
+    unpinned pipe still joined to it, and only when the loose end lies on
+    that pipe's line within max_ft (slide_vector). After the move the still
+    joined pipe end is checked and, if Revit did not drag it, stretched
+    onto its connector and joined again; then the loose end is connected.
+    Only one lost joint can be held.
+
+    UNVERIFIED Revit API (live check, plan section 8): whether
+    ElementTransformUtils.MoveElement drags joined pipe ends with a
+    fitting. Both outcomes are handled; the joints are read back after the
+    move, never assumed.
+    """
+    from Autodesk.Revit.DB import ElementTransformUtils, Line, XYZ
+    fn = "hold_joint"
+    fid = _safe_eid(fitting)
+    lost_ids = set(lost_ids or ())
+    if not lost_ids:
+        return True, None
+    if len(lost_ids) > 1:
+        return False, "{} joints came apart; only one can be held".format(
+            len(lost_ids))
+    lost_id = list(lost_ids)[0]
+    lost = get_element_by_id(doc, lost_id)
+    if not is_valid_element(lost) or not is_pipe(lost):
+        return False, "element {} that came off is not a pipe".format(lost_id)
+    if not is_new_construction(lost, doc):
+        return False, "pipe {} is existing phase".format(lost_id)
+    best = None
+    for fc in _open_piping_connectors(fitting):
+        for pc in _open_piping_connectors(lost):
+            try:
+                d = fc.Origin.DistanceTo(pc.Origin)
+            except Exception:
+                continue
+            if best is None or d < best[2]:
+                best = (fc, pc, d)
+    if best is None:
+        return False, "no open connector pair between the fitting and " \
+                      "pipe {}".format(lost_id)
+    fc, pc, _ = best
+    for other_id in sorted(neighbour_ids(fitting)):
+        other = get_element_by_id(doc, other_id)
+        if not is_pipe(other) or not is_new_construction(other, doc):
+            continue
+        try:
+            if other.Pinned:
+                continue
+        except Exception:
+            pass
+        axis = _pipe_axis(other)
+        if axis is None:
+            continue
+        move = slide_vector(_xyz_tuple(fc.Origin), _xyz_tuple(pc.Origin),
+                            axis, max_ft)
+        if move is None:
+            continue
+        joined = _connector_joined_to(fitting, other_id)
+        try:
+            ElementTransformUtils.MoveElement(doc, fitting.Id, XYZ(*move))
+            doc.Regenerate()
+        except Exception as exc:
+            return False, "slide failed: {}".format(exc_text(exc))
+        if joined is not None and other_id not in neighbour_ids(fitting):
+            # Revit did not drag the pipe: stretch its end onto the fitting
+            o = joined.Origin
+            curve = other.Location.Curve
+            a, b = curve.GetEndPoint(0), curve.GetEndPoint(1)
+            if a.DistanceTo(o) < b.DistanceTo(o):
+                other.Location.Curve = Line.CreateBound(o, b)
+            else:
+                other.Location.Curve = Line.CreateBound(a, o)
+            doc.Regenerate()
+            for c in other.ConnectorManager.Connectors:
+                if not c.IsConnected and c.Origin.DistanceTo(o) < 1e-3:
+                    c.ConnectTo(joined)
+                    break
+        try:
+            if not fc.IsConnected and fc.Origin.DistanceTo(pc.Origin) < 1e-3:
+                fc.ConnectTo(pc)
+        except Exception as exc:
+            return False, "rejoin failed: {}".format(exc_text(exc))
+        doc.Regenerate()
+        now = neighbour_ids(fitting)
+        if lost_id in now and other_id in now:
+            inches = 12.0 * (sum(v * v for v in move) ** 0.5)
+            note = "joint held, moved {:.2f} in. along pipe {}".format(
+                inches, other_id)
+            _log_entry("INFO", fn, fid, note)
+            return True, note
+        return False, "slid along pipe {} but the joint did not " \
+                      "close".format(other_id)
+    return False, ("the loose end of pipe {} is not on the line of a pipe "
+                   "still joined to the fitting, or is more than {:g} in. "
+                   "away".format(lost_id, 12.0 * max_ft))
+
+
+class Rollback(Exception):
+    """Raise inside a run_each item to roll that one item back with a
+    reason (for example a joint that could not be held)."""
+
+
+def run_each(doc, label, items, one_fn, item_id=None, stop_on_failure=False):
+    """one_fn(item) for each item, each in its own run_in_transaction
+    (warnings deleted, an error rolls back that item only, no Revit dialog).
+
+    one_fn may return a note string (kept in 'notes'). item_id(item) names
+    the row (default: the item). stop_on_failure: the first failure ends
+    the loop and sets 'stopped' (Gas Sizer pipes, Colin 2026-12-02: a pipe
+    Revit rolls back undoes the whole run).
+
+    Returns {'done': n, 'failed': [{'id', 'reason'}], 'notes': [{'id',
+    'note'}], 'stopped': bool}."""
+    result = {"done": 0, "failed": [], "notes": [], "stopped": False}
+    for item in items:
+        iid = item_id(item) if item_id is not None else item
+        box = {}
+
+        def action(item=item, box=box):
+            box["note"] = one_fn(item)
+
+        error = run_in_transaction(doc, "{} {}".format(label, iid), action)
+        if error is None:
+            result["done"] += 1
+            if box.get("note"):
+                result["notes"].append({"id": iid, "note": box["note"]})
+            continue
+        result["failed"].append({"id": iid, "reason": error})
+        _log_entry("WARNING", "run_each", iid,
+                   "{}: rolled back ({}).".format(label, error))
+        if stop_on_failure:
+            result["stopped"] = True
+            break
+    return result
+
+
+def run_group(doc, name, fn):
+    """fn() inside one TransactionGroup: Assimilate (one undo) when it
+    returns, RollBack when it raises or returns a dict with 'rollback'
+    True. Returns (kept, result, error_text)."""
+    from Autodesk.Revit.DB import TransactionGroup
+    group = TransactionGroup(doc, name)
+    group.Start()
+    try:
+        result = fn()
+    except Exception as exc:
+        group.RollBack()
+        _log_entry("WARNING", "run_group", None,
+                   "{} rolled back: {}".format(name, exc_text(exc)))
+        return False, None, exc_text(exc)
+    if isinstance(result, dict) and result.get("rollback"):
+        group.RollBack()
+        return False, result, result.get("reason") or "rolled back"
+    group.Assimilate()
+    return True, result, None
