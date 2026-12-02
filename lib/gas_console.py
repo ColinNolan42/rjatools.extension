@@ -66,16 +66,21 @@ def oneline_inputs_md(info):
 # gate
 # ---------------------------------------------------------------------------
 
+def _gate_not_done(res):
+    return res.get("not_done") or "The One-Line was not drawn"
+
+
 def gate(res):
     """oneline_gate.check() result: an ok callout, or the reasons the
     One-Line was not drawn."""
     if res["ok"]:
         out = cr.section("System Check") + cr.callout(
-            "Complete system, every pipe at its Size Gas size. Drawing the "
-            "One-Line.", "ok")
+            res.get("ok_text") or "Complete system, every pipe at its Size "
+            "Gas size. Drawing the One-Line.", "ok")
     else:
-        out = cr.section("System Check", "not drawn") + cr.callout(
-            res["headline"] + ". The One-Line was not drawn.", "error")
+        out = cr.section("System Check", "refused") + cr.callout(
+            "{0}. {1}.".format(res["headline"], _gate_not_done(res)),
+            "error")
         rows = [[_code_text(e["code"]), str(e["id"]), e["text"]]
                 for e in res["errors"]]
         out += cr.table(["Check", "Element", "Reason"], rows,
@@ -87,8 +92,9 @@ def gate(res):
 
 def gate_md(res):
     if res["ok"]:
-        return "**System Check:** complete system, sized to Size Gas."
-    lines = ["**{0}. The One-Line was not drawn.**".format(res["headline"])]
+        return "**System Check:** " + (res.get("ok_md") or
+                                       "complete system, sized to Size Gas.")
+    lines = ["**{0}. {1}.**".format(res["headline"], _gate_not_done(res))]
     lines.append(cr.markdown_table(
         ["Check", "Element", "Reason"],
         [[_code_text(e["code"]), str(e["id"]), e["text"]] for e in res["errors"]]))

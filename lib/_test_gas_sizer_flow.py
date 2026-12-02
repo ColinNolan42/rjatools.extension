@@ -22,6 +22,7 @@ import _test_gas_sizing_review as R    # noqa: E402  (stubs, _Tx, _Group)
 import _test_prv_zones as Z            # noqa: E402
 
 import gas_run         # noqa: E402
+import oneline_gate    # noqa: E402
 import oneline_run     # noqa: E402
 import pipe_graph      # noqa: E402
 import revit_helpers   # noqa: E402
@@ -120,15 +121,20 @@ class TestGasSizerFlow(FlowBase):
 
     def test_incomplete_piping_stops_before_any_write(self):
         self.prepare_result = _prepared(
-            ok=False, stop="Fix the piping model. The One-Line was not "
-                           "drawn:\n- Pipe 102 ends open.")
+            ok=False, stop="Fix the piping model, then run Gas Sizer again. "
+                           "Nothing was sized or drawn:\n- Pipe 102 ends "
+                           "open.")
         for draw in (True, False):
             R._Tx.made = []
             out = self._run({"draw": draw, "breakdown": False,
                              "is_tie_in": False})
             self.assertEqual(out["status"], "refused")
-            self.assertIn("Nothing was sized or drawn", out["stop"])
-            self.assertNotIn("The One-Line was not drawn", out["stop"])
+            # the gate's own Gas Sizer words, passed through unchanged
+            self.assertEqual(out["stop"], self.prepare_result["stop"])
+            self.assertEqual(self.calls["prepare"][-1]["tool"],
+                             oneline_gate.TOOL_GAS_SIZER)
+            self.assertEqual(out["stop_title"],
+                             "Gas Sizer - Piping Not Complete")
             self.assertIsNone(out["writes"])
             self.assertEqual(R._Tx.made, [])        # nothing written
         # unticked: the gate runs without the layout

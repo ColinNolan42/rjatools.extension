@@ -102,6 +102,34 @@ class TestPrepare(unittest.TestCase):
         self.assertIn("The One-Line was not drawn", out["stop"])
         self.assertIn("requires 3", out["stop"])
 
+    def test_gas_sizer_words(self):
+        # Gas Sizer runs the gate before it writes: the refusal says nothing
+        # was sized or drawn and to rerun Gas Sizer, never Size Gas
+        import gas_console
+        import oneline_gate
+        snap = copy.deepcopy(G3C)
+        e = sorted(snap["edges"].values(), key=lambda x: x["id"])[0]
+        e["to"] = None                   # an open end: a model problem
+        out, _p = self._prepare(snap, tool=oneline_gate.TOOL_GAS_SIZER)
+        self.assertFalse(out["ok"])
+        self.assertTrue(out["stop"].startswith(
+            "Fix the piping model, then run Gas Sizer again. Nothing was "
+            "sized or drawn:"), out["stop"])
+        for text in (out["stop"], gas_console.gate_md(out["gate"])):
+            self.assertNotIn("Size Gas", text)
+            self.assertNotIn("The One-Line was not drawn", text)
+        ok, _p = self._prepare(tool=oneline_gate.TOOL_GAS_SIZER, layout=False)
+        self.assertEqual(gas_console.gate_md(ok["gate"]),
+                         "**System Check:** complete system.")
+
+    def test_layout_failure_words(self):
+        import oneline_layout
+        self.assertIn("Nothing was sized or drawn.",
+                      oneline_layout.failure_message(
+                          [], not_done="Nothing was sized or drawn"))
+        self.assertIn("Nothing was drawn.",
+                      oneline_layout.failure_message([]))
+
 
 class TestAssumeWritten(unittest.TestCase):
 

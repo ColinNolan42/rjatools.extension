@@ -36,14 +36,41 @@ SIZING_CODES = ("sizing_error", "unsized", "size_unreadable", "size_mismatch")
 # sizes in any table (1/4 to 3/8 K&L, 0.125 in.) is 0.0625.
 DIAMETER_TOL_IN = 0.05
 
+# The words around the reasons, by the tool that runs the gate (Gas Sizer,
+# 2026-12-02): Gas Sizer runs the gate BEFORE it writes, so a refusal means
+# nothing was sized or drawn, and the fix is to rerun Gas Sizer.
+TOOL_ONE_LINE = "one_line"
+TOOL_GAS_SIZER = "gas_sizer"
+GAS_SIZER_FIX = "Fix the piping model, then run Gas Sizer again"
+WORDING = {
+    TOOL_ONE_LINE: {
+        "fix": FIX_MODEL, "run": RUN_SIZE_GAS,
+        "not_done": "The One-Line was not drawn",
+        "ok": "Complete system, every pipe at its Size Gas size. Drawing "
+              "the One-Line.",
+        "ok_md": "complete system, sized to Size Gas."},
+    TOOL_GAS_SIZER: {
+        "fix": GAS_SIZER_FIX, "run": GAS_SIZER_FIX,
+        "not_done": "Nothing was sized or drawn",
+        "ok": "Complete system. Sizing the piping.",
+        "ok_md": "complete system."},
+}
 
-def headline(errors):
-    """FIX_MODEL when any reason is a model problem, else RUN_SIZE_GAS."""
+
+def wording(tool=None):
+    """The gate's words for tool (default the One-Line button)."""
+    return WORDING.get(tool or TOOL_ONE_LINE, WORDING[TOOL_ONE_LINE])
+
+
+def headline(errors, tool=None):
+    """The fix-the-model headline when any reason is a model problem, else
+    the run-the-sizer one (the same for Gas Sizer)."""
     if not errors:
         return None
+    words = wording(tool)
     if any(e["code"] not in SIZING_CODES for e in errors):
-        return FIX_MODEL
-    return RUN_SIZE_GAS
+        return words["fix"]
+    return words["run"]
 
 
 def _err(out, code, eid, text):
@@ -90,7 +117,9 @@ def origin_legs(snap):
     return legs
 
 
-def check(snap):
+def check(snap, tool=None):
+    """Every reason the system is refused. tool (TOOL_GAS_SIZER) sets the
+    words around them: res["headline"], res["not_done"], res["ok_text"]."""
     errors = []
     warnings = []
     nodes = snap.get("nodes") or {}
@@ -239,8 +268,11 @@ def check(snap):
     # model problems first: they are what the engineer fixes
     errors = ([e for e in errors if e["code"] not in SIZING_CODES]
               + [e for e in errors if e["code"] in SIZING_CODES])
+    words = wording(tool)
     return {"ok": not errors, "errors": errors, "warnings": warnings,
-            "headline": headline(errors)}
+            "headline": headline(errors, tool),
+            "not_done": words["not_done"], "ok_text": words["ok"],
+            "ok_md": words["ok_md"]}
 
 
 def _existing_size_warning(warnings, e):
@@ -259,11 +291,15 @@ def _existing_size_warning(warnings, e):
                                                 e.get("required_size"))})
 
 
+def _not_done(res):
+    return res.get("not_done") or WORDING[TOOL_ONE_LINE]["not_done"]
+
+
 def summary_lines(res, limit=20):
     """Short text for the themed alert: headline plus the first reasons."""
     if res["ok"]:
         return []
-    lines = [res["headline"] + ". The One-Line was not drawn:"]
+    lines = ["{0}. {1}:".format(res["headline"], _not_done(res))]
     for e in res["errors"][:limit]:
         lines.append("- " + e["text"])
     extra = len(res["errors"]) - limit

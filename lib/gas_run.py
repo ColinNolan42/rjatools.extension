@@ -1,18 +1,21 @@
 # -*- coding: ascii -*-
 # gas_run.py
-# The Size Gas pipeline (IFGC Longest Run Method), shared by the Size Gas
-# button and the headless entry (pyRevit agent runtime).
+# The gas sizing pipeline (IFGC Longest Run Method), shared by the Gas
+# Sizer and Size Gas buttons and the headless entry (pyRevit agent runtime).
 #
 #   dialog (Scope: New Construction or Connect into Existing) -> pick meter
-#   or first new pipe -> traverse -> PRV zones -> size -> report -> pre
-#   sizing warnings (yes/no) -> write pipes, fittings, fixture stubs (three
-#   steps, each its own transaction through revit_helpers.run_in_transaction)
+#   or first new pipe -> traverse -> fixture data stop -> PRV zones -> size
+#   -> report -> (Gas Sizer) One-Line gate and layout, nothing written yet
+#   -> pre sizing warnings (yes/no) -> one TransactionGroup (one undo):
+#   each pipe, then each fitting, then each fixture stub pipe in its own
+#   transaction (revit_helpers.run_each); a pipe Revit rolls back undoes the
+#   whole run, a fitting or stub rolls back alone; (Gas Sizer) the One-Line
+#   drawn last in its own nested group, so a failed drawing keeps the sizes.
 #
-# The button path is run(); the agent path is run_headless(). Both go through
-# resolve_start() and size_core(), so there is one code path after the pick.
-# The step bodies follow Size Gas.pushbutton/script.py on main (gas review
-# fixes, 2026-11-20); only `output`, the yes/no question and the transaction
-# runner are passed in.
+# Buttons: run() (Size Gas) and run_sizer() (Gas Sizer); the agent path is
+# run_headless(). All go through resolve_start() and size_core(), so there
+# is one code path after the pick. Only `output`, the yes/no question and
+# the transaction runner are passed in.
 #
 # The IFGC table has NO default: the delivery pressure, pipe material and
 # allowable drop are asked at the start of every gas job (Colin, 2026-10-13).
@@ -28,6 +31,7 @@ import report_generator
 import gas_tables
 import sizing_engine
 import tie_in
+import oneline_gate
 import oneline_run
 
 
@@ -41,8 +45,6 @@ TITLE = "Size Gas"
 SIZER_TITLE = "Gas Sizer"
 
 PIPE_STEP = "pipe sizes"
-FITTING_STEP = "fittings"
-STUB_STEP = "fixture stub pipes"
 
 # The pipe write approach that worked first this run (shown in the Summary).
 _confirmed_approach = [None]
@@ -80,15 +82,19 @@ class _Console(object):
 
 class _RjaPrompter(object):
     """Button prompter: the RJA themed popup (ui_helpers.rja_alert) in place
-    of forms.alert, as main's Size Gas does."""
+    of forms.alert, titled by the button (Size Gas or Gas Sizer)."""
+
+    def __init__(self, title=TITLE):
+        self.title = title
 
     def confirm(self, qid, text, title="", suggested="continue"):
         import ui_helpers
-        return bool(ui_helpers.rja_alert(TITLE, text, "warn", yes_no=True))
+        return bool(ui_helpers.rja_alert(self.title, text, "warn",
+                                         yes_no=True))
 
     def notify(self, text, title="", **kwargs):
         import ui_helpers
-        ui_helpers.rja_alert(TITLE, text, "info")
+        ui_helpers.rja_alert(self.title, text, "info")
 
 
 # ---------------------------------------------------------------------------
@@ -168,11 +174,12 @@ def _run_button(doc, uidoc, output, sizer):
                        "developed_length_breakdown")),
                    "is_tie_in": start["upstream"] is not None}
     outcome = size_core(doc, settings, selected_element, start["upstream"],
-                        start["existing"], output, _RjaPrompter(),
+                        start["existing"], output, _RjaPrompter(title),
                         write=True, themed=True, inputs_extra=inputs,
                         oneline=oneline)
     if outcome["stop"]:
-        ui_helpers.rja_alert(title, outcome["stop"],
+        ui_helpers.rja_alert(outcome.get("stop_title") or title,
+                             outcome["stop"],
                              outcome.get("stop_kind") or "error")
     view = outcome.get("view")
     if view is not None:
@@ -425,9 +432,9 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     The yes/no pre sizing warnings question goes through prompter.confirm
     (qid "presizing_warnings") and is asked only when writing; with
     HeadlessPrompter it raises NeedsDecision before anything is written.
-    run_step(doc, name, action) runs one write step and returns None when it
-    committed, else the error text (default revit_helpers.run_in_transaction,
-    warnings deleted, no Revit dialog). themed=True (the button) prints the
+    run_step(doc, name, action) runs one element's write and returns None
+    when it committed, else the error text (default
+    revit_helpers.run_in_transaction, warnings deleted, no Revit dialog). themed=True (the button) prints the
     RJA themed console sections through gas_console; themed=False prints
     their markdown twins. inputs_extra adds the pick lines (selected, check,
     existing) to the inputs section.
@@ -443,7 +450,9 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     graph, result, existing_check, warnings (dict of lists), writes (None
     when nothing was written).
     """
-    outcome = {"status": "ok", "stop": None, "stop_title": "Size Gas",
+    # popup titles name the button that ran (Gas Sizer or Size Gas)
+    tool_title = SIZER_TITLE if oneline is not None else TITLE
+    outcome = {"status": "ok", "stop": None, "stop_title": tool_title,
                "stop_kind": "error", "graph": None, "result": None,
                "existing_check": None, "warnings": {}, "writes": None,
                "view": None, "view_name": None}
@@ -503,7 +512,7 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     except Exception as e:
         con.say("Traversal ERROR: {}".format(str(e)), "error")
         return _alert("Traversal failed:\n\n{}".format(str(e)),
-                      "Size Gas - Traversal Error")
+                      tool_title + " - Traversal Error")
     outcome["graph"] = graph
 
     trav = {"nodes": len(graph.nodes), "segments": len(graph.edges),
@@ -525,7 +534,7 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
             "  2. Fixture families are not physically connected to the piping.\n"
             "  3. The appliances or gas caps do not carry GAS_LOAD_MBH.\n\n"
             "Run Diagnose to see which terminal elements were found.",
-            "Size Gas - No Fixtures")
+            tool_title + " - No Fixtures")
 
     # Any gas fixture or cap at 0 MBH, with an unreadable load or with no
     # name stops the run before sizing, every one listed by id (Colin,
@@ -538,7 +547,7 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
             "data_errors": [dict(d) for d in graph.data_errors]}
         return _alert(pipe_graph.fixture_stop_message(
             graph, limit=pipe_graph.STOP_ALERT_LINES),
-            "Size Gas - Fixture Data")
+            tool_title + " - Fixture Data")
 
     # Safety net: a 0 MBH total means every fixture is a data error, which
     # the fixture stop above already catches.
@@ -546,12 +555,12 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     if zero_load is not None:
         con.say("Stopped: total connected load is 0 MBH. No changes were "
                 "made to the model.", "error")
-        return _alert(zero_load, "Size Gas - Zero Load")
+        return _alert(zero_load, tool_title + " - Zero Load")
 
     if graph.longest_run is None:
         return _alert("Could not determine longest run. "
                       "Run Diagnose first and resolve all errors.",
-                      "Size Gas - Sizing Error")
+                      tool_title + " - Sizing Error")
 
     # Existing building: the existing length joins the developed length that
     # picks the table row, before anything is sized or zoned. New construction
@@ -573,14 +582,14 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     # from shared_params.PRV_FAMILY_KEYWORDS)
     prv_stop = pipe_graph.midstream_prv_stop_message(graph, mid_stream_prv)
     if prv_stop is not None:
-        return _alert(prv_stop, "Size Gas - No Mid-Stream PRV", "warn")
+        return _alert(prv_stop, tool_title + " - No Mid-Stream PRV", "warn")
 
     if mid_stream_prv and graph.nested_prv_ids:
         return _alert(
             "Mid-stream PRV(s) {} sit downstream of another mid-stream "
             "PRV.\n\nOnly a single step down is supported.".format(
                 ", ".join(str(i) for i in graph.nested_prv_ids)),
-            "Size Gas - Nested PRVs")
+            tool_title + " - Nested PRVs")
 
     if prv_nodes:
         prv_rows = [{
@@ -608,7 +617,7 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     except ValueError as e:
         con.say("Sizing ERROR: {}".format(str(e)), "error")
         return _alert("Sizing failed:\n\n{}".format(str(e)),
-                      "Size Gas - Sizing Error")
+                      tool_title + " - Sizing Error")
     outcome["result"] = result
 
     # Sizing results: the basis, then one table per system.
@@ -648,7 +657,8 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
             existing=existing, is_tie_in=bool(oneline.get("is_tie_in")),
             breakdown=bool(oneline.get("breakdown")),
             assume_written=written_pipe_ids(graph, result, doc),
-            layout=bool(oneline.get("draw")))
+            layout=bool(oneline.get("draw")),
+            tool=oneline_gate.TOOL_GAS_SIZER)
         con.emit(gas_console.gate(prepared["gate"]),
                  gas_console.gate_md(prepared["gate"]))
         if prepared["layout_failed"]:
@@ -657,8 +667,7 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
                      gas_console.layout_diagnostic_text(prepared["sch"],
                                                         prepared["lay"]))
         if not prepared["ok"]:
-            stop = prepared["stop"].replace(
-                "The One-Line was not drawn", "Nothing was sized or drawn")
+            stop = prepared["stop"]
             con.say("Stopped before any change: the piping is not "
                     "complete. See the One-Line check above.", "error")
             return _alert(stop, "Gas Sizer - Piping Not Complete")
@@ -705,7 +714,7 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
                 QID_WARNINGS,
                 "{} pre-sizing warning(s) found (see the output window). "
                 "Proceed with sizing anyway?".format(len(groups)),
-                title="Size Gas - Warnings", suggested="stop")
+                title=tool_title + " - Warnings", suggested="stop")
             if not proceed:
                 con.say("Sizing cancelled at the pre-sizing warnings. No "
                         "changes were made to the model.")
@@ -742,7 +751,7 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
             "The pipe sizes could not be committed and Revit rolled them "
             "back. No size was written to the model.\n\n{}".format(
                 outcome["writes"]["pipe_transaction_error"]),
-            "Size Gas - Transaction Error")
+            tool_title + " - Transaction Error")
     return outcome
 
 
@@ -816,18 +825,11 @@ def _existing_warning(existing_check):
 
 
 # ---------------------------------------------------------------------------
-# Write steps. Each step is one transaction through run_step (default
-# revit_helpers.run_in_transaction: warnings deleted, an error rolls the step
-# back with no Revit dialog, and the Commit status is checked, n=4). A step
-# that did not commit reports zero successes, and the steps that depend on
-# it do not run.
+# Write steps. One TransactionGroup (GROUP_NAME, one undo); each pipe,
+# fitting and stub in its own transaction through revit_helpers.run_each
+# (warnings deleted, an error rolls that element back with no Revit
+# dialog, the Commit status is checked, n=4).
 # ---------------------------------------------------------------------------
-
-def _run_step(run_step, doc, name, action):
-    """run_step(doc, name, action), revit_helpers.run_in_transaction when
-    none was given (read at call time)."""
-    return (run_step or revit_helpers.run_in_transaction)(doc, name, action)
-
 
 GROUP_NAME = "RJA Tools - Size Gas"
 
@@ -1563,10 +1565,10 @@ def run_headless(doc, start_id, settings=None, decisions=None, write=True,
     = no mid-stream PRV), existing. Heat contents shall be 500 to 3,000
     BTU/CF. decisions: {"presizing_warnings": "continue" | "stop"}, asked
     only when writing. write=False sizes and reports only (run_query);
-    write=True writes pipes, fittings and stubs, each step its own
-    transaction through revit_helpers.run_in_transaction (warnings deleted,
-    Commit status checked, a later step skipped after a rollback;
-    run_modify). detail "flagged" lists pipes whose drawn size differs from
+    write=True writes pipes, fittings and stubs in one TransactionGroup,
+    each element its own transaction through revit_helpers.run_each
+    (warnings deleted, Commit status checked; a pipe rolled back undoes the
+    whole run, a fitting or stub rolls back alone; run_modify). detail "flagged" lists pipes whose drawn size differs from
     the sized one, existing pipes and zero load pipes; "all" lists every
     pipe.
     """

@@ -436,11 +436,17 @@ def has_gas_load_param(element, connector_count, load_raw):
 
 
 def carries_gas_load(element):
-    """True when the element carries a GAS_LOAD_MBH value (instance or
-    Type): an existing appliance on a tie in run is a gas fixture fed by
-    new piping. Same rule as the walk (gas_end_kind)."""
-    return revit_helpers.get_instance_or_type_parameter_value(
-        element, shared_params.PARAM_GAS_LOAD_MBH) is not None
+    """True when the element is a gas fixture by has_gas_load_param, the
+    walk's own rule: an existing appliance on a tie in run is a gas fixture
+    fed by new piping. A blank GAS_LOAD_MBH on a one connector appliance
+    counts too, so it reaches the "Existing gas fixture has no load" stop
+    instead of being dropped as an existing connection (architecture
+    review 2026-12-02)."""
+    load_raw = revit_helpers.get_instance_or_type_parameter_value(
+        element, shared_params.PARAM_GAS_LOAD_MBH)
+    count = len(revit_helpers.piping_connectors(
+        revit_helpers.get_connectors(element)))
+    return has_gas_load_param(element, count, load_raw)
 
 
 STOP_ALERT_LINES = 12

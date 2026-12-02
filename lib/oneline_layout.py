@@ -1187,17 +1187,18 @@ def failed(log):
     return any(l.startswith("LAYOUT FAILED") for l in log)
 
 
-def failure_message(log):
+def failure_message(log, not_done="Nothing was drawn"):
     """Alert text for a failed layout. A search stopped on the time or
     check budget did not prove an overlap and says so (review n43)."""
     stop = [l for l in log if l.startswith("search stopped")]
     if stop:
         return ("The layout search ran out of time ({0}) before it found a "
-                "placement without overlaps. Nothing was drawn. No overlap "
+                "placement without overlaps. {1}. No overlap "
                 "was proven; the layout diagnostic is in the "
-                "console.".format(stop[0][len("search stopped "):]))
-    return ("The diagram could not be laid out without overlaps. Nothing "
-            "was drawn. The layout diagnostic is in the console.")
+                "console.".format(stop[0][len("search stopped "):],
+                                  not_done))
+    return ("The diagram could not be laid out without overlaps. {0}. The "
+            "layout diagnostic is in the console.".format(not_done))
 
 
 def _short_log(log, limit=LOG_LIMIT):

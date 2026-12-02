@@ -35,14 +35,15 @@ def prepare(graph, doc, table_id, result, sizing_error=None,
             downstream_table_id=None, heat_content_btu_per_cf=None,
             propane_heat_content_btu_per_cf=None, existing=None,
             is_tie_in=False, breakdown=False, assume_written=False,
-            layout=True):
+            layout=True, tool=None):
     """Everything up to the drawing, no writes.
 
     result is sizing_engine.size_system's result (or None with
     sizing_error). assume_written: Gas Sizer prepares before it writes,
     so new pipe is taken at the size about to be written. layout False
     stops after the gate (Gas Sizer with the diagram unticked still stops
-    on an incomplete model).
+    on an incomplete model). tool (oneline_gate.TOOL_GAS_SIZER) sets the
+    words of a refusal: nothing was sized or drawn, run Gas Sizer again.
 
     Returns {"ok", "stop" (alert text or None), "stop_kind", "gate",
     "snap", "sch", "notes", "lay", "breakdown", "layout_failed"}."""
@@ -58,7 +59,7 @@ def prepare(graph, doc, table_id, result, sizing_error=None,
         snap["existing_check"] = sizing_engine.check_existing_pipe(result,
                                                                     graph)
     out["snap"] = snap
-    res = oneline_gate.check(snap)
+    res = oneline_gate.check(snap, tool=tool)
     out["gate"] = res
     if not res["ok"]:
         out["stop"] = "\n".join(oneline_gate.summary_lines(res, limit=12))
@@ -82,7 +83,8 @@ def prepare(graph, doc, table_id, result, sizing_error=None,
     out.update(sch=sch, notes=notes, lay=lay)
     if any(l.startswith("LAYOUT FAILED") for l in lay["log"]):
         out["layout_failed"] = True
-        out["stop"] = oneline_layout.failure_message(lay["log"])
+        out["stop"] = oneline_layout.failure_message(
+            lay["log"], not_done=res["not_done"])
         return out
     if breakdown:
         out["breakdown"] = oneline_schematic.developed_breakdown(
