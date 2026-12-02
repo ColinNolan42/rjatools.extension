@@ -527,5 +527,68 @@ class NodeLineStyle(unittest.TestCase):
                          [True])
 
 
+class MultiStorySplit(unittest.TestCase):
+    """G20 five story bench (2026-12-02): a riser with a tee at each floor,
+    floors 1, 2 and 4 split at a sub-tee into two units. The first floor
+    branch was blocked by the second floor's units (moved a row down into
+    the band below) and the search never moved the riser subtree, so the
+    layout failed. junction() now retries with the riser leg pushed right
+    (Colin approved, 2026-12-02)."""
+
+    _hang = Benches._hang
+
+    def _find(self, br, nid):
+        e = br["end"]
+        if str(e["node_id"]) == str(nid):
+            return br
+        if e["type"] == "junction":
+            for l in [e["run"]] + list(e["taps"]):
+                r = self._find(l, nid)
+                if r:
+                    return r
+        return None
+
+    def test_g20_lays_out(self):
+        snap = _load("oneline_g20.json")
+        sch = S.build(snap)
+        calls = [0]
+        orig = L._Engine.fits
+
+        def counting(eng, new, occ):
+            calls[0] += 1
+            return orig(eng, new, occ)
+        L._Engine.fits = counting
+        try:
+            out = L.layout(sch, notes=gas_labels.notes_lines(
+                snap["table_id"], 1379.0, snap["longest_run_ft"]))
+        finally:
+            L._Engine.fits = orig
+        self.assertFalse(L.failed(out["log"]), out["log"])
+        self.assertEqual(L.all_clashes(out["prims"]), [])
+        self.assertLess(calls[0], L.MAX_CHECKS // 10)
+        self.assertTrue(any(l.startswith("branch pushed") for l in out["log"]))
+        for name in ("WH-1", "UH-1", "F-2", "WH-2", "F-3", "F-4", "F-6", "F-5"):
+            self.assertEqual(self._hang(sch, out, name), "down", name)
+        for name in ("RTU-1", "RTU-2", "RTU-3"):
+            self.assertEqual(self._hang(sch, out, name), "up", name)
+
+    def test_every_split_combination_lays_out(self):
+        # first floor plus second floor split was the failing pair
+        import copy
+        import itertools
+        base = S.build(_load("oneline_g20.json"))
+        splits = (3646713, 3646719, 3646685)
+        for k in range(0, 4):
+            for keep in itertools.combinations(splits, k):
+                sch = copy.deepcopy(base)
+                for j in splits:
+                    if j not in keep:
+                        br = self._find(sch["root"], j)
+                        br["end"] = br["end"]["run"]["end"]
+                out = L.layout(sch, notes=["NOTE"] * 7)
+                self.assertFalse(L.failed(out["log"]), keep)
+                self.assertEqual(L.all_clashes(out["prims"]), [], keep)
+
+
 if __name__ == "__main__":
     unittest.main()

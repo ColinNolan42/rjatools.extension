@@ -864,14 +864,14 @@ class _Engine(object):
 
     # -- headers, legs, junctions -----------------------------------------
     def header(self, br, cx, y, occ, from_y=None, riser_dx=0.0,
-               start_xy=None):
+               start_xy=None, min_stretch=0):
         """Lay br out from column cx to the right at height y. With from_y,
         the first Segment first runs vertically from from_y at column
         cx + riser_dx (reached from start_xy horizontally, for the meter).
         Returns the new occupancy list, or None."""
         n = len(br["segments"])
         end = br["end"]
-        for stretch in range(0, MAX_STRETCH + 1):
+        for stretch in range(min_stretch, MAX_STRETCH + 1):
             pts_list = []
             for i in range(n):
                 c0 = cx + i
@@ -930,6 +930,18 @@ class _Engine(object):
                 abs(self.y_header(self._z(run["end"])) - y) < 1e-6 or
                 self.band(self._z(run["end"])) == self.band(self._z(j))):
             cont = run
+        pushable = cont is not None and any(
+            l is not cont and l["end"]["type"] == "junction" for l in legs)
+        for push in range(0, (MAX_STRETCH + 1) if pushable else 1):
+            res = self._junction_once(j, c, y, occ, legs, run, cont, push)
+            if res is not None:
+                if push:
+                    self.log.append("branch pushed {0} col(s) right at "
+                                    "junction {1}".format(push, j["node_id"]))
+                return res
+        return None
+
+    def _junction_once(self, j, c, y, occ, legs, run, cont, push):
         trial = occ
         used = {}          # direction -> vertical legs already at this tee
         reach = 0          # columns of node line drawn right of c
@@ -949,7 +961,7 @@ class _Engine(object):
                 else 0
             for jog in range(first, jogs + first):
                 res, d_key = self.leg(leg, c, y, trial, jog, used, reach,
-                                      j["node_id"])
+                                      j["node_id"], push)
                 if res is not None:
                     break
             if res is None:
@@ -988,7 +1000,7 @@ class _Engine(object):
                 return not seg.get("is_existing")
         return True
 
-    def leg(self, leg, c, y, occ, jog, used, reach=0, jid=None):
+    def leg(self, leg, c, y, occ, jog, used, reach=0, jid=None, push=0):
         """A leg leaving the header vertically: a drop or riser to its
         equipment, or a riser to its own header at its level. Returns
         (occupancy or None, direction)."""
@@ -1016,7 +1028,7 @@ class _Engine(object):
             if self.fits(new, occ):
                 return occ + new, d
             return None, d
-        return self._header_leg(leg, c, y, occ, jog, used, ext)
+        return self._header_leg(leg, c, y, occ, jog, used, ext, push)
 
     def _header_rows(self, y, s):
         """Rows a header on its parent's row may move to: the way its
@@ -1030,7 +1042,7 @@ class _Engine(object):
             out += [y + s * k * ROW_FT, y - s * k * ROW_FT]
         return out
 
-    def _header_leg(self, leg, c, y, occ, jog, used, ext):
+    def _header_leg(self, leg, c, y, occ, jog, used, ext, push=0):
         end = leg["end"]
         ty = self.y_header(self._z(end))
         cands = [ty]
@@ -1048,7 +1060,8 @@ class _Engine(object):
                 return None, d
             occ = occ + ext
         for cy in cands:
-            res = self.header(leg, c + jog, cy, occ, from_y=y)
+            res = self.header(leg, c + jog, cy, occ, from_y=y,
+                              min_stretch=push)
             if res is not None:
                 if cy != ty:
                     self.log.append("header {0} moved off its level "
