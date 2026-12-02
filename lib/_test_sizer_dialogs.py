@@ -402,7 +402,8 @@ class TestGasOutputs(unittest.TestCase):
     def test_size_gas_script_does_not_read_the_flag(self):
         base = os.path.join(self.HERE, "..", "Developer Tools.tab")
         flag = "developed_length_breakdown"
-        seen_oneline = False
+        # no button script reads it: Gas Sizer reads it in lib/gas_run.py
+        # (the One-Line button was removed, Colin 2026-12-02)
         for root, _d, files in os.walk(base):
             for fn in files:
                 if fn != "script.py":
@@ -412,10 +413,7 @@ class TestGasOutputs(unittest.TestCase):
                     text = f.read().decode("latin-1")
                 finally:
                     f.close()
-                is_oneline = "One-Line.pushbutton" in root
-                seen_oneline = seen_oneline or is_oneline
-                self.assertEqual(flag in text, is_oneline, root)
-        self.assertTrue(seen_oneline)
+                self.assertNotIn(flag, text, root)
 
 
 class TestSizeDuctLimitsGrid(unittest.TestCase):

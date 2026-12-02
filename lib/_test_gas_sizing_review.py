@@ -54,9 +54,6 @@ PROPANE_CFH = "402.4(37)"     # PE CTS, undiluted propane, CFH
 PROPANE_2PSI = "402.4(36)"    # PE, propane, 2 psi, MBH
 PROPANE_MBH = "402.4(28)"     # Sched 40 steel, propane, MBH
 COPPER_HOUSE_LINE = "402.4(13)"
-ONELINE = os.path.normpath(os.path.join(
-    HERE, "..", "Developer Tools.tab", "Designer Tools.panel",
-    "One-Line.pushbutton", "script.py"))
 
 
 def _need(owner, name):
@@ -975,19 +972,11 @@ class T14MidStreamPrvStop(unittest.TestCase):
         self.assertIn("1 regulator(s) were found", msg)
         self.assertIn("treated as equipment PRVs", msg)
 
-    def test_size_gas_and_oneline_both_stop_on_it(self):
+    def test_size_gas_and_gas_sizer_stop_on_it(self):
+        # the One-Line button was removed (Colin, 2026-12-02); Gas Sizer
+        # runs the same size_core
         self.assertIn("pipe_graph.midstream_prv_stop_message(graph, "
                       "mid_stream_prv)", _main_source())
-        with open(ONELINE) as f:
-            src = f.read()
-        at = src.find("pipe_graph.midstream_prv_stop_message(")
-        self.assertGreater(at, 0)
-        block = src[at:src.find("prv_notes = []", at)]
-        self.assertIn("_alert(prv_stop", block)
-        self.assertIn("return", block)
-        # the old behavior (drop the table and draw) is gone
-        self.assertNotIn("the downstream table was not", src)
-        self.assertNotIn("'regulating' in its", src)
         self.assertNotIn("'regulating' in its", _main_source())
 
 
@@ -997,9 +986,8 @@ class T14MidStreamPrvStop(unittest.TestCase):
 class T15OneGasStartCheck(unittest.TestCase):
 
     def test_both_buttons_call_check_gas_start_and_nothing_else(self):
-        with open(ONELINE) as f:
-            oneline = f.read()
-        for src in (_main_source(), oneline):
+        # Size Gas and Gas Sizer share gas_run (One-Line button removed)
+        for src in (_main_source(),):
             self.assertIn("tie_in.check_gas_start(", src)
             self.assertIn("pipe_only=bool(connect_existing)", src)
             for old in ("pipe_graph.check_gas_pipe(",

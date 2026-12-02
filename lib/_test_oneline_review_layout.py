@@ -300,11 +300,6 @@ class ScriptRollback(unittest.TestCase):
         self.assertIn("raise RuntimeError", body)
         self.assertNotIn("Transaction(doc", body)
         self.assertNotIn("except Exception:\n            pass", body)
-        btn = open(os.path.join(HERE, "..", "Developer Tools.tab",
-                                "Designer Tools.panel", "One-Line.pushbutton",
-                                "script.py")).read()
-        self.assertLess(btn.index("oneline_run.draw("),
-                        btn.index("tg.RollBack()"))
 
 
 if __name__ == "__main__":
