@@ -305,5 +305,32 @@ class EquipmentWithoutCap(unittest.TestCase):
         self.assertEqual([x["code"] for x in e], ["open_fitting"])
 
 
+class TieInIntoExistingElsewhere(unittest.TestCase):
+    """G6 S15 (Colin, 2026-12-02): on a tie in run, new piping that runs
+    into existing piping away from the tie in (an abandoned outlet) stops
+    the run like an open end; a meter run is unaffected."""
+
+    def test_refused_on_a_tie_in(self):
+        s = copy.deepcopy(G3C)
+        s["origin_kind"] = "tie_in"
+        s["existing_connections"] = [999]
+        s["nodes"][CB1]["connectors"] = list(
+            s["nodes"][CB1].get("connectors") or []) + [{"to": 999,
+                                                        "xyz": None}]
+        res = gate.check(s, tool=gate.TOOL_GAS_SIZER)
+        e = [x for x in res["errors"] if x["code"] == "existing_off_tie_in"]
+        self.assertEqual(len(e), 1)
+        self.assertEqual(e[0]["id"], int(CB1))
+        self.assertIn("connects to existing piping at element 999, away "
+                      "from the tie in. Cap or remove it.", e[0]["text"])
+        self.assertTrue(res["headline"].startswith("Fix the piping model"))
+
+    def test_meter_run_ignores_it(self):
+        s = copy.deepcopy(G3C)
+        s["existing_connections"] = [999]
+        res = gate.check(s)
+        self.assertNotIn("existing_off_tie_in", _codes(res))
+
+
 if __name__ == "__main__":
     unittest.main()

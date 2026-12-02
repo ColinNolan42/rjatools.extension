@@ -104,7 +104,8 @@ def gate_md(res):
 _CODE_TEXT = {
     "no_piping": "No piping", "disconnected": "Disconnected",
     "open_pipe": "Open pipe end", "open_fitting": "Open fitting",
-    "end_not_fixture": "Not a gas fixture", "no_fixtures": "No fixtures",
+    "end_not_fixture": "Not a gas fixture",
+    "existing_off_tie_in": "Into existing", "no_fixtures": "No fixtures",
     "zero_load": "0 MBH fixture, data error",
     "bad_load": "Load not readable, data error",
     "no_name": "No FIXTURE_NAME",

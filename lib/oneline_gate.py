@@ -93,6 +93,19 @@ def headline(errors, tool=None):
     return words["run"]
 
 
+def _joined_to(nodes, edges, xid):
+    """Id of the walked node or pipe joined to element xid, or None."""
+    sx = str(xid)
+    for n in nodes.values():
+        for c in n.get("connectors") or []:
+            if str(c.get("to")) == sx:
+                return n["id"]
+    for e in edges.values():
+        if str(e.get("to")) == sx or str(e.get("from")) == sx:
+            return e["id"]
+    return None
+
+
 def _err(out, code, eid, text):
     out.append({"code": code, "id": eid, "text": text})
 
@@ -202,6 +215,19 @@ def check(snap, tool=None):
                 _err(errors, "end_not_fixture", nid,
                      _no_cap_text(nid, n.get("family")))
 
+    # A tie in run connects to existing piping at one point only. New piping
+    # that runs into existing piping anywhere else (an abandoned outlet, a
+    # second tie) is not walked, carries no load and would be drawn to a "?"
+    # end: refused like an open end (Colin, 2026-12-02, G6 S15).
+    if snap.get("origin_kind") == "tie_in":
+        for xid in snap.get("existing_connections") or []:
+            via = _joined_to(nodes, edges, xid)
+            _err(errors, "existing_off_tie_in", via if via is not None else xid,
+                 "New piping{0} connects to existing piping at element {1}, "
+                 "away from the tie in. Cap or remove it.".format(
+                     "" if via is None else " at element {0}".format(via),
+                     xid))
+
     fixtures = [n for n in nodes.values() if n.get("is_gas_fixture")]
     if not fixtures:
         _err(errors, "no_fixtures", origin, "No gas fixtures were reached.")
@@ -289,8 +315,7 @@ def check(snap, tool=None):
     if ex and not ex.get("adequate"):
         warnings.append({"code": "existing_pipe", "id": origin,
                          "text": "Existing {0} pipe is not adequate for the "
-                                 "existing plus new load on table {1} (Size "
-                                 "Gas warns the same).".format(
+                                 "existing plus new load on table {1}.".format(
                                      ex.get("size_nominal"), ex.get("table_id"))})
     for item in snap.get("non_gas_skipped") or []:
         warnings.append({"code": "non_gas", "id": item[0],
@@ -312,12 +337,13 @@ def _existing_size_warning(warnings, e):
     drawn_in = e.get("diameter_in")
     if drawn_in is None or not float(drawn_in):
         warnings.append({"code": "existing_unreadable", "id": e["id"],
-                         "text": "Existing pipe {0}: size not readable, drawn "
-                                 "as modeled.".format(e["id"])})
+                         "text": "Existing pipe {0}: size not readable; the "
+                                 "diagram shows it as modeled.".format(e["id"])})
     elif need_in is not None and             float(drawn_in) < float(need_in) - DIAMETER_TOL_IN:
         warnings.append({"code": "existing_small", "id": e["id"],
                          "text": "Existing pipe {0} is {1}, smaller than the "
-                                 "{2} Gas Sizer requires. Drawn at its modeled "
+                                 "{2} Gas Sizer requires. Existing pipe is not "
+                                 "resized; the diagram shows its modeled "
                                  "size.".format(e["id"],
                                                 e.get("size") or "{0:.3f} in.".format(float(drawn_in)),
                                                 e.get("required_size"))})
