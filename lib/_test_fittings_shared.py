@@ -248,6 +248,55 @@ class TestNeighbours(unittest.TestCase):
         self.assertEqual(rh.neighbour_ids(fit), {1})
 
 
+class TestThroughTransitions(unittest.TestCase):
+    """G10 (2026-12-02): Revit puts reducers on a valve sized by Type when
+    its pipes grow first, and removes them when the valve takes the pipe
+    size. Through a reducer the valve is still joined to the same pipe, so
+    no joint is lost and the pipe System Type is still readable."""
+
+    def _valve_on_reducer(self):
+        a = Pipe(1, P(-10), P(-0.5))
+        red = Fitting(9, [P(-0.5), P(0)])
+        valve = Fitting(5, [P(0), P(0.3)])
+        b = Pipe(2, P(0.3), P(10))
+        link(a.c1, red.ConnectorManager.Connectors[0])
+        link(red.ConnectorManager.Connectors[1],
+             valve.ConnectorManager.Connectors[0])
+        link(valve.ConnectorManager.Connectors[1], b.c0)
+        return a, red, valve, b
+
+    def test_reducer_counts_as_the_pipe_beyond(self):
+        a, red, valve, b = self._valve_on_reducer()
+        saved = rh.is_transition
+        rh.is_transition = lambda e: rh._safe_eid(e) == 9
+        try:
+            self.assertEqual(rh.neighbour_ids(valve), {9, 2})
+            before = rh.neighbour_ids(valve, through_transitions=True)
+            self.assertEqual(before, {1, 2})
+            # Revit removes the reducer and the valve joins pipe 1 itself
+            unlink(red.ConnectorManager.Connectors[1],
+                   valve.ConnectorManager.Connectors[0])
+            unlink(a.c1, red.ConnectorManager.Connectors[0])
+            link(a.c1, valve.ConnectorManager.Connectors[0])
+            after = rh.neighbour_ids(valve, through_transitions=True)
+            self.assertEqual(rh.lost_neighbours(before, after), set())
+        finally:
+            rh.is_transition = saved
+
+    def test_last_fitting_failure_is_the_swap_reason(self):
+        saved = rh.swap_to_sized_type
+        rh.swap_to_sized_type = lambda e, n, piping_only=False: (
+            False, "its family has no Type at 1.25 in.")
+        try:
+            ok, name = rh.set_fitting_size(Fitting(5, [P(0)]), 1.25)
+        finally:
+            rh.swap_to_sized_type = saved
+        self.assertFalse(ok)
+        self.assertEqual(name, "FAILED")
+        self.assertEqual(rh.last_fitting_failure(),
+                         "its family has no Type at 1.25 in.")
+
+
 class TestHoldJoint(unittest.TestCase):
 
     def test_held_when_the_pipe_is_dragged(self):

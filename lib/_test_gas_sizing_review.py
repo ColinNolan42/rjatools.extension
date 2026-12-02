@@ -1013,7 +1013,7 @@ class T16JointCheck(unittest.TestCase):
             state["resized"].add(revit_helpers.eid_int(element.Id))
             return True, "Nominal Radius"
 
-        def _neighbours(element):
+        def _neighbours(element, through_transitions=False):
             eid = revit_helpers.eid_int(element.Id)
             # tee 2 loses pipe 102 once resized; every other fitting keeps
             if eid == 2 and eid in state["resized"]:

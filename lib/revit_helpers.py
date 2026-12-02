@@ -1057,6 +1057,7 @@ def set_fitting_size(element, nominal_inches, size_by_neighbour_id=None,
         (success: bool, approach: str)
     """
     fn = "set_fitting_size"
+    _LAST_FIT_FAILURE[0] = None
     try:
         eid = eid_int(element.Id)
     except Exception:
@@ -1130,7 +1131,18 @@ def set_fitting_size(element, nominal_inches, size_by_neighbour_id=None,
 
     _log_entry("WARNING", fn, eid, "Could not resize by any approach. "
                + (note or ""))
+    _LAST_FIT_FAILURE[0] = note
     return False, "FAILED"
+
+
+# why the last set_fitting_size failed (the Type swap's reason), for the
+# console row (G10 2026-12-02: "its family has no Type at 1.25 in.")
+_LAST_FIT_FAILURE = [None]
+
+
+def last_fitting_failure():
+    """The reason the last set_fitting_size call failed, or None."""
+    return _LAST_FIT_FAILURE[0]
 
 
 # Module-level so set_fitting_size does not depend on shared_params import
@@ -1370,17 +1382,51 @@ def connected_pipe_system_type_ids(element):
             for ref in c.AllRefs:
                 owner = ref.Owner
                 if (owner is None or _safe_eid(owner) == own
-                        or _is_mep_system(owner) or not is_pipe(owner)):
+                        or _is_mep_system(owner)):
                     continue
-                sid = pipe_system_type_id(owner)
-                if sid is not None:
-                    ids.add(sid)
+                if is_pipe(owner):
+                    pipes = [owner]
+                elif is_transition(owner):
+                    # Revit put a reducer between the valve and its pipe
+                    # when the pipe was resized first (G10, 2026-12-02):
+                    # read the pipe beyond it
+                    pipes = _pipes_beyond(owner, own)
+                else:
+                    continue
+                for pipe in pipes:
+                    sid = pipe_system_type_id(pipe)
+                    if sid is not None:
+                        ids.add(sid)
         except Exception as exc:
             _log_entry("WARNING", "connected_pipe_system_type_ids", own,
                        "Connector read failed: {}".format(exc))
     _log_entry("INFO", "connected_pipe_system_type_ids", own,
                "Pipe System Type ids on it: {}".format(sorted(ids)))
     return ids
+
+
+def _pipes_beyond(fitting, skip_id):
+    """The pipes on a fitting's other connectors (not skip_id)."""
+    out = []
+    manager = _get_connector_manager(fitting)
+    if manager is None:
+        return out
+    own = _safe_eid(fitting)
+    for c in manager.Connectors:
+        try:
+            if not c.IsConnected:
+                continue
+            for ref in c.AllRefs:
+                owner = ref.Owner
+                if owner is None or _is_mep_system(owner):
+                    continue
+                oid = _safe_eid(owner)
+                if oid in (own, skip_id) or not is_pipe(owner):
+                    continue
+                out.append(owner)
+        except Exception:
+            continue
+    return out
 
 
 def reconnect_candidate_reason(doc, pipe, system_type_ids):
@@ -2261,9 +2307,14 @@ SLIDE_MAX_FT = 0.5          # Colin, 2026-12-02: RJA piping is never over 3 in.
 SLIDE_AXIS_TOL_FT = 0.005   # the loose end shall lie on the slide line
 
 
-def neighbour_ids(element):
+def neighbour_ids(element, through_transitions=False):
     """Ids of the pipes and fittings joined to element's piping connectors,
-    skipping itself, MEP systems and deleted elements. Never raises."""
+    skipping itself, MEP systems and deleted elements. Never raises.
+
+    through_transitions: a reducer (is_transition) counts as the pipes
+    beyond it. Revit puts reducers on a valve sized by Type when its pipes
+    are resized first and removes them when the valve takes the pipe size
+    (G10, 2026-12-02), so the valve is still joined to the same pipes."""
     ids = set()
     own = _safe_eid(element)
     manager = _get_connector_manager(element)
@@ -2283,8 +2334,15 @@ def neighbour_ids(element):
                         or _is_mep_system(owner)):
                     continue
                 oid = _safe_eid(owner)
-                if oid is not None and oid != own:
-                    ids.add(oid)
+                if oid is None or oid == own:
+                    continue
+                if through_transitions and not is_pipe(owner) and \
+                        is_transition(owner):
+                    beyond = [_safe_eid(p) for p in _pipes_beyond(owner, own)]
+                    if beyond:
+                        ids.update(beyond)
+                        continue
+                ids.add(oid)
         except Exception as exc:
             _log_entry("WARNING", "neighbour_ids", own,
                        "Connector read failed: {}".format(exc_text(exc)))

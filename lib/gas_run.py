@@ -1283,8 +1283,8 @@ def _hold_joints(doc, element, before, node_id, counts):
     if not revit_helpers.is_valid_element(element):
         return
     doc.Regenerate()
-    lost = revit_helpers.lost_neighbours(before,
-                                         revit_helpers.neighbour_ids(element))
+    lost = revit_helpers.lost_neighbours(
+        before, revit_helpers.neighbour_ids(element, through_transitions=True))
     if not lost:
         return
     held, note = revit_helpers.hold_joint(doc, element, lost)
@@ -1398,7 +1398,7 @@ def _resize_one_fitting(node, graph, new_sizes, doc, counts, done_ids,
 
     # piping connectors only on a Type swap (n=30): no pipe end is moved
     # onto an electrical connector of a gas valve
-    before = revit_helpers.neighbour_ids(element)
+    before = revit_helpers.neighbour_ids(element, through_transitions=True)
     ok, approach = revit_helpers.set_fitting_size(element, nominal_inches,
                                                   piping_only=True)
     if ok:
@@ -1408,9 +1408,10 @@ def _resize_one_fitting(node, graph, new_sizes, doc, counts, done_ids,
             counts["replaced"] += 1
             done_ids.add(revit_helpers.eid_int(element.Id))
     else:
+        why = revit_helpers.last_fitting_failure() or approach
         _fit_fail(counts, node, node.family_name,
                   "could not set size to {}\" ({}).".format(
-                      target_size, approach))
+                      target_size, str(why).rstrip(".")))
 
 
 def _size_one_stub(s, graph):
