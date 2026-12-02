@@ -1044,10 +1044,14 @@ _GAS_BODY = (
     '</StackPanel>'
     '</Border>' +
 
-    # Outputs, One-Line only (Colin, 2026-11-20): shown by _gas_picker in
-    # "oneline" mode, collapsed for Size Gas
+    # Outputs (Colin, 2026-11-20): shown by _gas_picker in "oneline" and
+    # "sizer" mode, collapsed for Size Gas. Draw One-Line diagram is the
+    # Gas Sizer's diagram output (2026-12-02), shown in "sizer" mode only.
     '<StackPanel x:Name="pnl_outputs" Visibility="Collapsed">' +
     _section('Outputs') +
+    '<CheckBox x:Name="cb_draw_oneline" Content="Draw One-Line diagram"'
+    ' IsChecked="True" Visibility="Collapsed" Margin="0,0,0,4"'
+    ' ToolTip="After the sizes are written, draws the gas piping one-line diagram on a new drafting view."/>' +
     '<CheckBox x:Name="cb_breakdown" Content="Developed Length Breakdown"'
     ' IsChecked="False"'
     ' ToolTip="Prints the longest run in the console and draws it as a table under the diagram: the pipe segments, total pipe length, elbows, tees and the developed length."/>' +
@@ -1120,16 +1124,32 @@ def show_oneline_picker(title, use_theme=True):
     return _gas_picker(title, "oneline", use_theme)
 
 
+def show_gas_sizer_picker(title, use_theme=True):
+    """Themed Gas Sizer dialog (2026-12-02): the Size Gas fields, then
+    Outputs with Draw One-Line diagram (ticked) and Developed Length
+    Breakdown under it (greyed when the diagram is off). Same return value
+    as show_gas_picker plus "draw_oneline" (bool)."""
+    return _gas_picker(title, "sizer", use_theme)
+
+
 def _gas_picker(title, mode, use_theme):
     """The gas dialog. mode: "size" (Size Gas, Scope and Mid Stream PRV tick
     box), "plain" (no Scope, no PRV), "oneline" (One-Line heading and basis,
-    the same Scope and Mid Stream PRV tick box)."""
+    the same Scope and Mid Stream PRV tick box), "sizer" (Gas Sizer: the
+    Size Gas fields plus Outputs with Draw One-Line diagram)."""
     from System.Windows import Visibility
 
     oneline = mode == "oneline"
-    prv_option = mode in ("size", "oneline")
-    scope_option = mode in ("size", "oneline")
-    if oneline:
+    sizer = mode == "sizer"
+    outputs = oneline or sizer
+    prv_option = mode in ("size", "oneline", "sizer")
+    scope_option = mode in ("size", "oneline", "sizer")
+    if sizer:
+        heading = 'Gas Sizer'
+        purpose = ('Sizes gas piping by the IFGC Longest Run Method, writes '
+                   'the sizes into the model and draws the gas piping '
+                   'one-line diagram.')
+    elif oneline:
         heading = 'Gas One-Line'
         purpose = ('Draws the gas piping one-line diagram on a drafting view '
                    'from the sizes Size Gas wrote. Pick the scope, table, heat '
@@ -1162,11 +1182,24 @@ def _gas_picker(title, mode, use_theme):
     tb_propane_heat = _named(win, 'tb_propane_heat')
     pnl_outputs = _named(win, 'pnl_outputs')
     cb_breakdown = _named(win, 'cb_breakdown')
+    cb_draw_oneline = _named(win, 'cb_draw_oneline')
 
     if not scope_option:
         pnl_scope.Visibility = Visibility.Collapsed
-    if oneline:
+    if outputs:
         pnl_outputs.Visibility = Visibility.Visible
+    if sizer:
+        cb_draw_oneline.Visibility = Visibility.Visible
+
+        def on_draw_toggled(sender, args):
+            # the breakdown is drawn under the diagram: greyed without it
+            on = bool(cb_draw_oneline.IsChecked)
+            cb_breakdown.IsEnabled = on
+            if not on:
+                cb_breakdown.IsChecked = False
+
+        cb_draw_oneline.Checked += on_draw_toggled
+        cb_draw_oneline.Unchecked += on_draw_toggled
 
     materials = gas_tables.get_material_labels()
     for m in materials:
@@ -1301,8 +1334,12 @@ def _gas_picker(title, mode, use_theme):
         rb.Unchecked += on_scope_changed
     on_scope_changed(None, None)
 
-    basis = (sizing_engine.oneline_basis_rows() if oneline
-             else sizing_engine.basis_of_design_rows())
+    if sizer:
+        basis = sizing_engine.gas_sizer_basis_rows()
+    elif oneline:
+        basis = sizing_engine.oneline_basis_rows()
+    else:
+        basis = sizing_engine.basis_of_design_rows()
     if scope_option:
         basis = basis + _EXISTING_BASIS_ROWS
     _fill_basis(win, basis)
@@ -1364,7 +1401,9 @@ def _gas_picker(title, mode, use_theme):
             "downstream_table_label": downstream_label,
             "existing":               existing,
             "developed_length_breakdown": (bool(cb_breakdown.IsChecked)
-                                           if oneline else False),
+                                           if outputs else False),
+            "draw_oneline": (bool(cb_draw_oneline.IsChecked) if sizer
+                             else oneline),
         }
 
     return _run(win, [tb_length, tb_load, tb_heat, tb_propane_heat], collect)

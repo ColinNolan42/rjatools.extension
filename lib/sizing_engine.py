@@ -795,10 +795,27 @@ def oneline_basis_rows():
     return [
         _developed_length_row(),
         _heat_content_row(),
-        ("Loads", "GAS_LOAD_MBH on each gas fixture. An unnamed or FUTURE "
-                  "cap at 0 MBH reads FUTURE CONNECTION."),
+        _loads_row(),
         _midstream_row(),
     ]
+
+
+def gas_sizer_basis_rows():
+    """The Gas Sizer basis: the sizing basis plus the loads rule and the
+    TOTAL FLOW equation of the diagram notes (2026-12-02)."""
+    return basis_of_design_rows() + [
+        _loads_row(),
+        ("Total flow", "TOTAL FLOW (CFH) = total connected load (MBH) x 1000 "
+                       "/ heat content (BTU/CF), in the One-Line notes. Not "
+                       "printed for a table in MBH."),
+    ]
+
+
+def _loads_row():
+    """The fixture rule in plain words (Colin, 2026-12-02)."""
+    return ("Loads", "GAS_LOAD_MBH and FIXTURE_NAME on each gas fixture or "
+                     "cap. A fixture or cap at 0 MBH or with no name stops "
+                     "the run. A name starting FUTURE draws a cap.")
 
 
 def _developed_length_row():

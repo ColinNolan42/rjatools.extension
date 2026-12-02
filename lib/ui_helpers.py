@@ -543,6 +543,26 @@ def show_oneline_picker(title):
         lambda: _show_picker_legacy(title, True, oneline=True))
 
 
+def show_gas_sizer_dialog(title):
+    """The Gas Sizer dialog (2026-12-02): Size Gas fields plus Outputs
+    (Draw One-Line diagram, Developed Length Breakdown). Returns the
+    show_size_gas_dialog dict plus "draw_oneline", or None if cancelled.
+    The plain fallback is the One-Line one (it carries the breakdown box)
+    with the diagram on."""
+    import sizer_dialogs
+
+    def _legacy():
+        choice = _show_picker_legacy(title, True, oneline=True)
+        if choice is not None:
+            choice["draw_oneline"] = True
+        return choice
+
+    return sizer_dialogs.themed_or(
+        lambda use_theme: sizer_dialogs.show_gas_sizer_picker(
+            title, use_theme),
+        _legacy)
+
+
 def rja_alert(title, text, kind="info", yes_no=False):
     """Themed in-run message in place of forms.alert (Plan B). kind: info,
     warn or error. OK only returns True; yes_no returns True or False.
