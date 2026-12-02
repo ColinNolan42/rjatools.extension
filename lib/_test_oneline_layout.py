@@ -625,6 +625,19 @@ class BenchLayoutFixes(unittest.TestCase):
             self.assertLess(checks, L.MAX_CHECKS // 10, name)
             self.assertTrue(_of(out, t="symbol", role="prv"), name)
 
+    def test_g9c_master_run_moves_off_the_row(self):
+        # G9C (2026-12-02): the house line tee splits two tenants, each with
+        # a water heater drop and a roof unit, so tenant 3's drop crossed
+        # the run to tenant 4 at every stretch (LAYOUT FAILED, 20 s in
+        # Revit). The run now leaves the tee for a row of its own.
+        out, checks = self._lay("oneline_g9c_master.json")
+        self.assertFalse(L.failed(out["log"]))
+        self.assertEqual(L.all_clashes(out["prims"]), [])
+        self.assertIn("run moved off the row at junction 3623735",
+                      out["log"])
+        self.assertEqual(len(_of(out, t="symbol", role="prv")), 6)
+        self.assertLess(checks, 2000)
+
     def test_g11c_lays_out_well_inside_the_budget(self):
         out, checks = self._lay("oneline_g11c.json")
         self.assertFalse(L.failed(out["log"]))

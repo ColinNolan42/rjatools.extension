@@ -986,16 +986,26 @@ class _Engine(object):
         # a tap header moved off this row may sit on the other side of it:
         # tried at each push before pushing further (G11C 2026-12-02)
         flips = (False, True) if pushable else (False,)
-        for push in range(0, (MAX_STRETCH + 1) if pushable else 1):
-            for flip in flips:
-                res = self._junction_once(j, c, y, occ, legs, run, cont,
-                                          push, flip)
-                if res is not None:
-                    if push:
-                        self.log.append("branch pushed {0} col(s) right at "
-                                        "junction {1}".format(push,
-                                                              j["node_id"]))
-                    return res
+        # when the run cannot carry on along this row (a tap whose units
+        # hang both ways has to cross it), it leaves the tee for a row of
+        # its own like any other leg (G9C master, 2026-12-02: two tenants
+        # off one house line tee, each with a drop and a roof unit)
+        conts = (cont, None) if cont is not None else (None,)
+        for k, cont_try in enumerate(conts):
+            for push in range(0, (MAX_STRETCH + 1) if pushable else 1):
+                for flip in flips:
+                    res = self._junction_once(j, c, y, occ, legs, run,
+                                              cont_try, push, flip)
+                    if res is not None:
+                        if push:
+                            self.log.append(
+                                "branch pushed {0} col(s) right at junction "
+                                "{1}".format(push, j["node_id"]))
+                        if k:
+                            self.log.append(
+                                "run moved off the row at junction "
+                                "{0}".format(j["node_id"]))
+                        return res
         return None
 
     def _junction_once(self, j, c, y, occ, legs, run, cont, push,

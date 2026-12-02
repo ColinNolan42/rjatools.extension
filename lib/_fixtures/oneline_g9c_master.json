@@ -1,0 +1,1789 @@
+{
+ "_layout_failed": true, 
+ "_layout_log": [
+  "header 3623743 moved off its level row", 
+  "stretch 1 col(s) before junction 3623743", 
+  "stretch 2 col(s) before junction 3623743", 
+  "stretch 3 col(s) before junction 3623743", 
+  "stretch 4 col(s) before junction 3623743", 
+  "stretch 5 col(s) before junction 3623743", 
+  "stretch 6 col(s) before junction 3623743", 
+  "stretch 7 col(s) before junction 3623743", 
+  "stretch 8 col(s) before junction 3623743", 
+  "stretch 9 col(s) before junction 3623743", 
+  "stretch 10 col(s) before junction 3623743", 
+  "stretch 11 col(s) before junction 3623743", 
+  "stretch 12 col(s) before junction 3623743", 
+  "search stopped after 3572 placement checks, 20 s", 
+  "LAYOUT FAILED: no clash free placement found"
+ ], 
+ "_stop": "The layout search ran out of time (after 3572 placement checks, 20 s) before it found a placement without overlaps. Nothing was sized or drawn. No overlap was proven; the layout diagnostic is in the console.", 
+ "bench": "G9C master", 
+ "children": {}, 
+ "data_errors": [], 
+ "disconnected": [], 
+ "downstream_table_id": "402.4(12)", 
+ "edges": {
+  "3623651": {
+   "cum_mbh": 225.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1470.0677000000001, 
+    210.75, 
+    9.5
+   ], 
+   "from": "3623735", 
+   "id": "3623651", 
+   "is_new": true, 
+   "length_ft": 7.3437999999999999, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1477.4114999999999, 
+    210.75, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623737", 
+   "zone": 0
+  }, 
+  "3623653": {
+   "cum_mbh": 200.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1504.9322999999999, 
+    210.75, 
+    9.5
+   ], 
+   "from": "3623735", 
+   "id": "3623653", 
+   "is_new": true, 
+   "length_ft": 27.343800000000002, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1477.5885000000001, 
+    210.75, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623739", 
+   "zone": 0
+  }, 
+  "3623655": {
+   "cum_mbh": 225.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1470.0, 
+    206.15629999999999, 
+    9.5
+   ], 
+   "from": "3623737", 
+   "id": "3623655", 
+   "is_new": true, 
+   "length_ft": 4.5259999999999998, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1470.0, 
+    210.68230000000000, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623765", 
+   "zone": 0
+  }, 
+  "3623657": {
+   "cum_mbh": 225.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1470.0, 
+    200.06770000000000, 
+    9.5
+   ], 
+   "from": "3623765", 
+   "id": "3623657", 
+   "is_new": true, 
+   "length_ft": 5.7759999999999998, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1470.0, 
+    205.84379999999999, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623741", 
+   "zone": 1
+  }, 
+  "3623659": {
+   "cum_mbh": 225.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1477.9114999999999, 
+    200.0, 
+    9.5
+   ], 
+   "from": "3623741", 
+   "id": "3623659", 
+   "is_new": true, 
+   "length_ft": 7.8437999999999999, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1470.0677000000001, 
+    200.0, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623743", 
+   "zone": 1
+  }, 
+  "3623661": {
+   "cum_mbh": 150.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1485.9322999999999, 
+    200.0, 
+    9.5
+   ], 
+   "from": "3623743", 
+   "id": "3623661", 
+   "is_new": true, 
+   "length_ft": 7.8437999999999999, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1478.0885000000001, 
+    200.0, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623745", 
+   "zone": 1
+  }, 
+  "3623663": {
+   "cum_mbh": 150.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1486.0, 
+    200.0, 
+    11.432300000000000
+   ], 
+   "from": "3623745", 
+   "id": "3623663", 
+   "is_new": true, 
+   "length_ft": 1.8646000000000000, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1486.0, 
+    200.0, 
+    9.5677000000000003
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623747", 
+   "zone": 1
+  }, 
+  "3623665": {
+   "cum_mbh": 150.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1486.0, 
+    194.0, 
+    11.5
+   ], 
+   "from": "3623747", 
+   "id": "3623665", 
+   "is_new": true, 
+   "length_ft": 5.9322999999999997, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1486.0, 
+    199.93230000000000, 
+    11.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623776", 
+   "zone": 1
+  }, 
+  "3623667": {
+   "cum_mbh": 75.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1478.0, 
+    199.91149999999999, 
+    9.5
+   ], 
+   "from": "3623743", 
+   "id": "3623667", 
+   "is_new": true, 
+   "length_ft": 2.8437999999999999, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1478.0, 
+    197.06770000000000, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623749", 
+   "zone": 1
+  }, 
+  "3623669": {
+   "cum_mbh": 75.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1478.0, 
+    197.0, 
+    4.0677000000000003
+   ], 
+   "from": "3623749", 
+   "id": "3623669", 
+   "is_new": true, 
+   "length_ft": 5.3646000000000003, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1478.0, 
+    197.0, 
+    9.4322999999999997
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623751", 
+   "zone": 1
+  }, 
+  "3623671": {
+   "cum_mbh": 75.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1478.0, 
+    196.0, 
+    4.0
+   ], 
+   "from": "3623751", 
+   "id": "3623671", 
+   "is_new": true, 
+   "length_ft": 0.93230000000000002, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1478.0, 
+    196.93230000000000, 
+    4.0
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623778", 
+   "zone": 1
+  }, 
+  "3623673": {
+   "cum_mbh": 200.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1505.0, 
+    206.15629999999999, 
+    9.5
+   ], 
+   "from": "3623739", 
+   "id": "3623673", 
+   "is_new": true, 
+   "length_ft": 4.5259999999999998, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1505.0, 
+    210.68230000000000, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623766", 
+   "zone": 0
+  }, 
+  "3623675": {
+   "cum_mbh": 200.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1505.0, 
+    205.84379999999999, 
+    9.5
+   ], 
+   "from": "3623766", 
+   "id": "3623675", 
+   "is_new": true, 
+   "length_ft": 5.7759999999999998, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1505.0, 
+    200.06770000000000, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623753", 
+   "zone": 1
+  }, 
+  "3623677": {
+   "cum_mbh": 200.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1508.1328000000001, 
+    200.0, 
+    9.5
+   ], 
+   "from": "3623753", 
+   "id": "3623677", 
+   "is_new": true, 
+   "length_ft": 3.0651000000000002, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1505.0677000000001, 
+    200.0, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623863", 
+   "zone": 1
+  }, 
+  "3623679": {
+   "cum_mbh": 200.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1508.1796999999999, 
+    200.0, 
+    9.5
+   ], 
+   "from": "3623863", 
+   "id": "3623679", 
+   "is_new": true, 
+   "length_ft": 2.7317999999999998, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1510.9114999999999, 
+    200.0, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623755", 
+   "zone": 1
+  }, 
+  "3623681": {
+   "cum_mbh": 125.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1511.0885000000001, 
+    200.0, 
+    9.5
+   ], 
+   "from": "3623755", 
+   "id": "3623681", 
+   "is_new": true, 
+   "length_ft": 5.8437999999999999, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1516.9322999999999, 
+    200.0, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623757", 
+   "zone": 1
+  }, 
+  "3623683": {
+   "cum_mbh": 125.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1517.0, 
+    200.0, 
+    11.432300000000000
+   ], 
+   "from": "3623757", 
+   "id": "3623683", 
+   "is_new": true, 
+   "length_ft": 1.8646000000000000, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1517.0, 
+    200.0, 
+    9.5677000000000003
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623759", 
+   "zone": 1
+  }, 
+  "3623685": {
+   "cum_mbh": 125.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1517.0, 
+    199.93230000000000, 
+    11.5
+   ], 
+   "from": "3623759", 
+   "id": "3623685", 
+   "is_new": true, 
+   "length_ft": 5.9322999999999997, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1517.0, 
+    194.0, 
+    11.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623780", 
+   "zone": 1
+  }, 
+  "3623687": {
+   "cum_mbh": 75.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1511.0, 
+    199.91149999999999, 
+    9.5
+   ], 
+   "from": "3623755", 
+   "id": "3623687", 
+   "is_new": true, 
+   "length_ft": 2.8437999999999999, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1511.0, 
+    197.06770000000000, 
+    9.5
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623761", 
+   "zone": 1
+  }, 
+  "3623689": {
+   "cum_mbh": 75.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1511.0, 
+    197.0, 
+    4.0677000000000003
+   ], 
+   "from": "3623761", 
+   "id": "3623689", 
+   "is_new": true, 
+   "length_ft": 5.3646000000000003, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1511.0, 
+    197.0, 
+    9.4322999999999997
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623763", 
+   "zone": 1
+  }, 
+  "3623691": {
+   "cum_mbh": 75.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1511.0, 
+    196.93230000000000, 
+    4.0
+   ], 
+   "from": "3623763", 
+   "id": "3623691", 
+   "is_new": true, 
+   "length_ft": 0.93230000000000002, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1511.0, 
+    196.0, 
+    4.0
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623782", 
+   "zone": 1
+  }, 
+  "3653797": {
+   "cum_mbh": 425.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1476.4917000000000, 
+    213.0, 
+    0.94999999999999996
+   ], 
+   "from": "3623646", 
+   "id": "3653797", 
+   "is_new": true, 
+   "length_ft": 0.94059999999999999, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1477.4322999999999, 
+    213.0, 
+    0.94999999999999996
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3653806", 
+   "zone": 0
+  }, 
+  "3653800": {
+   "cum_mbh": 425.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1477.5, 
+    210.81770000000000, 
+    0.94999999999999996
+   ], 
+   "from": "3653806", 
+   "id": "3653800", 
+   "is_new": true, 
+   "length_ft": 2.1145999999999998, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1477.5, 
+    212.93230000000000, 
+    0.94999999999999996
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3653808", 
+   "zone": 0
+  }, 
+  "3653803": {
+   "cum_mbh": 425.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    1477.5, 
+    210.75, 
+    1.0177000000000000
+   ], 
+   "from": "3653808", 
+   "id": "3653803", 
+   "is_new": true, 
+   "length_ft": 8.3938000000000006, 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    1477.5, 
+    210.75, 
+    9.4115000000000002
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3623735", 
+   "zone": 0
+  }
+ }, 
+ "elbow_equiv_ft": 5.0, 
+ "existing": null, 
+ "existing_connections": [], 
+ "farthest_id": "3623780", 
+ "farthest_name": "RTU-T4", 
+ "levels": [
+  {
+   "elev": -0.0, 
+   "name": "FIRST FLOOR"
+  }, 
+  {
+   "elev": 10.0, 
+   "name": "ROOF - ONE STORY"
+  }, 
+  {
+   "elev": 14.0, 
+   "name": "SECOND FLOOR"
+  }, 
+  {
+   "elev": 24.0, 
+   "name": "ROOF"
+  }, 
+  {
+   "elev": 28.0, 
+   "name": "THIRD FLOOR"
+  }, 
+  {
+   "elev": 42.0, 
+   "name": "FOURTH FLOOR"
+  }, 
+  {
+   "elev": 56.0, 
+   "name": "FIFTH FLOOR"
+  }, 
+  {
+   "elev": 70.0, 
+   "name": "ROOF - FIVE STORY"
+  }
+ ], 
+ "longest_path": [
+  "3623646", 
+  "3653797", 
+  "3653806", 
+  "3653800", 
+  "3653808", 
+  "3653803", 
+  "3623735", 
+  "3623653", 
+  "3623739", 
+  "3623673", 
+  "3623766", 
+  "3623675", 
+  "3623753", 
+  "3623677", 
+  "3623863", 
+  "3623679", 
+  "3623755", 
+  "3623681", 
+  "3623757", 
+  "3623683", 
+  "3623759", 
+  "3623685", 
+  "3623780"
+ ], 
+ "longest_run_ft": 104.53230000000001, 
+ "midstream_prv_ids": [
+  "3623766", 
+  "3623765"
+ ], 
+ "nested_prv_ids": [], 
+ "nodes": {
+  "3623646": {
+   "category": "Plumbing Fixtures", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3653797", 
+     "xyz": [
+      1476.4917000000000, 
+      213.0, 
+      0.94999999999999996
+     ]
+    }, 
+    {
+     "to": null, 
+     "xyz": [
+      1475.5083000000000, 
+      213.0, 
+      0.94999999999999996
+     ]
+    }
+   ], 
+   "cum_mbh": 425.0, 
+   "family": "RJA - Gas Meter", 
+   "id": "3623646", 
+   "is_elbow": false, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "meter", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1476.0, 
+    213.0, 
+    -0.0
+   ], 
+   "zone": 0
+  }, 
+  "3623735": {
+   "category": "Pipe Fittings", 
+   "connector_count": 3, 
+   "connectors": [
+    {
+     "to": "3623653", 
+     "xyz": [
+      1477.5885000000001, 
+      210.75, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623651", 
+     "xyz": [
+      1477.4114999999999, 
+      210.75, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3653803", 
+     "xyz": [
+      1477.5, 
+      210.75, 
+      9.4115000000000002
+     ]
+    }
+   ], 
+   "cum_mbh": 425.0, 
+   "family": "Tee - Generic", 
+   "id": "3623735", 
+   "is_elbow": false, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": true, 
+   "is_transition": false, 
+   "kind": "tee", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1477.5, 
+    210.75, 
+    9.5
+   ], 
+   "zone": 0
+  }, 
+  "3623737": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623655", 
+     "xyz": [
+      1470.0, 
+      210.68230000000000, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623651", 
+     "xyz": [
+      1470.0677000000001, 
+      210.75, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 225.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623737", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1470.0, 
+    210.75, 
+    9.5
+   ], 
+   "zone": 0
+  }, 
+  "3623739": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623653", 
+     "xyz": [
+      1504.9322999999999, 
+      210.75, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623673", 
+     "xyz": [
+      1505.0, 
+      210.68230000000000, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 200.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623739", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1505.0, 
+    210.75, 
+    9.5
+   ], 
+   "zone": 0
+  }, 
+  "3623741": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623659", 
+     "xyz": [
+      1470.0677000000001, 
+      200.0, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623657", 
+     "xyz": [
+      1470.0, 
+      200.06770000000000, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 225.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623741", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1470.0, 
+    200.0, 
+    9.5
+   ], 
+   "zone": 1
+  }, 
+  "3623743": {
+   "category": "Pipe Fittings", 
+   "connector_count": 3, 
+   "connectors": [
+    {
+     "to": "3623659", 
+     "xyz": [
+      1477.9114999999999, 
+      200.0, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623661", 
+     "xyz": [
+      1478.0885000000001, 
+      200.0, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623667", 
+     "xyz": [
+      1478.0, 
+      199.91149999999999, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 225.0, 
+   "family": "Tee - Generic", 
+   "id": "3623743", 
+   "is_elbow": false, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": true, 
+   "is_transition": false, 
+   "kind": "tee", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1478.0, 
+    200.0, 
+    9.5
+   ], 
+   "zone": 1
+  }, 
+  "3623745": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623661", 
+     "xyz": [
+      1485.9322999999999, 
+      200.0, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623663", 
+     "xyz": [
+      1486.0, 
+      200.0, 
+      9.5677000000000003
+     ]
+    }
+   ], 
+   "cum_mbh": 150.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623745", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1486.0, 
+    200.0, 
+    9.5
+   ], 
+   "zone": 1
+  }, 
+  "3623747": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623665", 
+     "xyz": [
+      1486.0, 
+      199.93230000000000, 
+      11.5
+     ]
+    }, 
+    {
+     "to": "3623663", 
+     "xyz": [
+      1486.0, 
+      200.0, 
+      11.432300000000000
+     ]
+    }
+   ], 
+   "cum_mbh": 150.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623747", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1486.0, 
+    200.0, 
+    11.5
+   ], 
+   "zone": 1
+  }, 
+  "3623749": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623669", 
+     "xyz": [
+      1478.0, 
+      197.0, 
+      9.4322999999999997
+     ]
+    }, 
+    {
+     "to": "3623667", 
+     "xyz": [
+      1478.0, 
+      197.06770000000000, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 75.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623749", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1478.0, 
+    197.0, 
+    9.5
+   ], 
+   "zone": 1
+  }, 
+  "3623751": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623671", 
+     "xyz": [
+      1478.0, 
+      196.93230000000000, 
+      4.0
+     ]
+    }, 
+    {
+     "to": "3623669", 
+     "xyz": [
+      1478.0, 
+      197.0, 
+      4.0677000000000003
+     ]
+    }
+   ], 
+   "cum_mbh": 75.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623751", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1478.0, 
+    197.0, 
+    4.0
+   ], 
+   "zone": 1
+  }, 
+  "3623753": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623677", 
+     "xyz": [
+      1505.0677000000001, 
+      200.0, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623675", 
+     "xyz": [
+      1505.0, 
+      200.06770000000000, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 200.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623753", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1505.0, 
+    200.0, 
+    9.5
+   ], 
+   "zone": 1
+  }, 
+  "3623755": {
+   "category": "Pipe Fittings", 
+   "connector_count": 3, 
+   "connectors": [
+    {
+     "to": "3623681", 
+     "xyz": [
+      1511.0885000000001, 
+      200.0, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623687", 
+     "xyz": [
+      1511.0, 
+      199.91149999999999, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623679", 
+     "xyz": [
+      1510.9114999999999, 
+      200.0, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 200.0, 
+   "family": "Tee - Generic", 
+   "id": "3623755", 
+   "is_elbow": false, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": true, 
+   "is_transition": false, 
+   "kind": "tee", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1511.0, 
+    200.0, 
+    9.5
+   ], 
+   "zone": 1
+  }, 
+  "3623757": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623683", 
+     "xyz": [
+      1517.0, 
+      200.0, 
+      9.5677000000000003
+     ]
+    }, 
+    {
+     "to": "3623681", 
+     "xyz": [
+      1516.9322999999999, 
+      200.0, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 125.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623757", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1517.0, 
+    200.0, 
+    9.5
+   ], 
+   "zone": 1
+  }, 
+  "3623759": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623685", 
+     "xyz": [
+      1517.0, 
+      199.93230000000000, 
+      11.5
+     ]
+    }, 
+    {
+     "to": "3623683", 
+     "xyz": [
+      1517.0, 
+      200.0, 
+      11.432300000000000
+     ]
+    }
+   ], 
+   "cum_mbh": 125.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623759", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1517.0, 
+    200.0, 
+    11.5
+   ], 
+   "zone": 1
+  }, 
+  "3623761": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623687", 
+     "xyz": [
+      1511.0, 
+      197.06770000000000, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623689", 
+     "xyz": [
+      1511.0, 
+      197.0, 
+      9.4322999999999997
+     ]
+    }
+   ], 
+   "cum_mbh": 75.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623761", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1511.0, 
+    197.0, 
+    9.5
+   ], 
+   "zone": 1
+  }, 
+  "3623763": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623689", 
+     "xyz": [
+      1511.0, 
+      197.0, 
+      4.0677000000000003
+     ]
+    }, 
+    {
+     "to": "3623691", 
+     "xyz": [
+      1511.0, 
+      196.93230000000000, 
+      4.0
+     ]
+    }
+   ], 
+   "cum_mbh": 75.0, 
+   "family": "Elbow - Generic", 
+   "id": "3623763", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1511.0, 
+    197.0, 
+    4.0
+   ], 
+   "zone": 1
+  }, 
+  "3623765": {
+   "category": "Pipe Accessories", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623655", 
+     "xyz": [
+      1470.0, 
+      206.15629999999999, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623657", 
+     "xyz": [
+      1470.0, 
+      205.84379999999999, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 225.0, 
+   "family": "RJA - Pressure Regulating Valve", 
+   "id": "3623765", 
+   "is_elbow": false, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": true, 
+   "is_new": true, 
+   "is_prv": true, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1470.0, 
+    206.0, 
+    9.5
+   ], 
+   "zone": 0
+  }, 
+  "3623766": {
+   "category": "Pipe Accessories", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623673", 
+     "xyz": [
+      1505.0, 
+      206.15629999999999, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623675", 
+     "xyz": [
+      1505.0, 
+      205.84379999999999, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 200.0, 
+   "family": "RJA - Pressure Regulating Valve", 
+   "id": "3623766", 
+   "is_elbow": false, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": true, 
+   "is_new": true, 
+   "is_prv": true, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1505.0, 
+    206.0, 
+    9.5
+   ], 
+   "zone": 0
+  }, 
+  "3623776": {
+   "category": "Pipe Fittings", 
+   "connector_count": 1, 
+   "connectors": [
+    {
+     "to": "3623665", 
+     "xyz": [
+      1486.0, 
+      194.0, 
+      11.5
+     ]
+    }
+   ], 
+   "cum_mbh": 150.0, 
+   "family": "RJA- Gas Equipment Cap", 
+   "id": "3623776", 
+   "is_elbow": false, 
+   "is_gas_fixture": true, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fixture", 
+   "load_mbh": 150.0, 
+   "name": "RTU-T3", 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "xyz": [
+    1486.0, 
+    194.0, 
+    11.5
+   ], 
+   "zone": 1
+  }, 
+  "3623778": {
+   "category": "Pipe Fittings", 
+   "connector_count": 1, 
+   "connectors": [
+    {
+     "to": "3623671", 
+     "xyz": [
+      1478.0, 
+      196.0, 
+      4.0
+     ]
+    }
+   ], 
+   "cum_mbh": 75.0, 
+   "family": "RJA- Gas Equipment Cap", 
+   "id": "3623778", 
+   "is_elbow": false, 
+   "is_gas_fixture": true, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fixture", 
+   "load_mbh": 75.0, 
+   "name": "WH-T3", 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "xyz": [
+    1478.0, 
+    196.0, 
+    4.0
+   ], 
+   "zone": 1
+  }, 
+  "3623780": {
+   "category": "Pipe Fittings", 
+   "connector_count": 1, 
+   "connectors": [
+    {
+     "to": "3623685", 
+     "xyz": [
+      1517.0, 
+      194.0, 
+      11.5
+     ]
+    }
+   ], 
+   "cum_mbh": 125.0, 
+   "family": "RJA- Gas Equipment Cap", 
+   "id": "3623780", 
+   "is_elbow": false, 
+   "is_gas_fixture": true, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fixture", 
+   "load_mbh": 125.0, 
+   "name": "RTU-T4", 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "xyz": [
+    1517.0, 
+    194.0, 
+    11.5
+   ], 
+   "zone": 1
+  }, 
+  "3623782": {
+   "category": "Pipe Fittings", 
+   "connector_count": 1, 
+   "connectors": [
+    {
+     "to": "3623691", 
+     "xyz": [
+      1511.0, 
+      196.0, 
+      4.0
+     ]
+    }
+   ], 
+   "cum_mbh": 75.0, 
+   "family": "RJA- Gas Equipment Cap", 
+   "id": "3623782", 
+   "is_elbow": false, 
+   "is_gas_fixture": true, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fixture", 
+   "load_mbh": 75.0, 
+   "name": "WH-T4", 
+   "phase": "New Construction", 
+   "ref_level_elev": -0.0, 
+   "xyz": [
+    1511.0, 
+    196.0, 
+    4.0
+   ], 
+   "zone": 1
+  }, 
+  "3623863": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3623679", 
+     "xyz": [
+      1508.1796999999999, 
+      200.0, 
+      9.5
+     ]
+    }, 
+    {
+     "to": "3623677", 
+     "xyz": [
+      1508.1328000000001, 
+      200.0, 
+      9.5
+     ]
+    }
+   ], 
+   "cum_mbh": 200.0, 
+   "family": "Coupling - Generic", 
+   "id": "3623863", 
+   "is_elbow": false, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1508.1563000000001, 
+    200.0, 
+    9.5
+   ], 
+   "zone": 1
+  }, 
+  "3653806": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3653797", 
+     "xyz": [
+      1477.4322999999999, 
+      213.0, 
+      0.94999999999999996
+     ]
+    }, 
+    {
+     "to": "3653800", 
+     "xyz": [
+      1477.5, 
+      212.93230000000000, 
+      0.94999999999999996
+     ]
+    }
+   ], 
+   "cum_mbh": 425.0, 
+   "family": "Elbow - Generic", 
+   "id": "3653806", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1477.5, 
+    213.0, 
+    0.94999999999999996
+   ], 
+   "zone": 0
+  }, 
+  "3653808": {
+   "category": "Pipe Fittings", 
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3653803", 
+     "xyz": [
+      1477.5, 
+      210.75, 
+      1.0177000000000000
+     ]
+    }, 
+    {
+     "to": "3653800", 
+     "xyz": [
+      1477.5, 
+      210.81770000000000, 
+      0.94999999999999996
+     ]
+    }
+   ], 
+   "cum_mbh": 425.0, 
+   "family": "Elbow - Generic", 
+   "id": "3653808", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    1477.5, 
+    210.75, 
+    0.94999999999999996
+   ], 
+   "zone": 0
+  }
+ }, 
+ "non_gas_from": {}, 
+ "non_gas_skipped": [], 
+ "origin_id": "3623646", 
+ "origin_kind": "meter", 
+ "origin_phase": "New Construction", 
+ "prv_ids": [
+  "3623766", 
+  "3623765"
+ ], 
+ "read_warnings": [], 
+ "sizing": {
+  "downstream_table_id": "402.4(12)", 
+  "heat_content_btu_per_cf": 840.0, 
+  "longest_run_ft": 61.318800000000003, 
+  "table_id": "402.4(12)", 
+  "table_length_used_ft": 70.0, 
+  "zones": [
+   {
+    "label": "Meter to regulator(s)", 
+    "row_ft": 70.0, 
+    "run_ft": 61.318800000000003, 
+    "table_id": "402.4(12)"
+   }, 
+   {
+    "label": "After PRV 3623765", 
+    "row_ft": 50.0, 
+    "run_ft": 47.260399999999997, 
+    "table_id": "402.4(12)"
+   }, 
+   {
+    "label": "After PRV 3623766", 
+    "row_ft": 50.0, 
+    "run_ft": 43.213500000000003, 
+    "table_id": "402.4(12)"
+   }
+  ]
+ }, 
+ "sizing_error": null, 
+ "table_id": "402.4(12)", 
+ "tapped_pipes": [], 
+ "tee_equiv_ft": 3.0, 
+ "unsized_zero_load": [], 
+ "version": 1
+}
