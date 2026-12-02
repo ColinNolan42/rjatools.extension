@@ -303,6 +303,42 @@ class TestHoldJoint(unittest.TestCase):
     def test_nothing_lost(self):
         self.assertEqual(rh.hold_joint(_Doc(), None, set()), (True, None))
 
+    def _tee(self):
+        """The coupling with a third connector joined to branch pipe 3."""
+        a, fit, b = _coupling()
+        branch_conn = Conn(fit, P(0.15, 0.2))
+        fit.ConnectorManager.Connectors.append(branch_conn)
+        c = Pipe(3, P(0.15, 0.2), P(0.15, 5.0))
+        link(c.c0, branch_conn)
+        return a, fit, b, c
+
+    def test_tee_on_existing_branch_is_never_moved(self):
+        a, fit, b, c = self._tee()
+        with _Model([a, fit, b, c], existing=[3]):
+            held, note = rh.hold_joint(_Doc(), fit, {2})
+        self.assertFalse(held)
+        self.assertIn("element 3 joined to the fitting is not a new "
+                      "construction pipe", note)
+        # nothing moved
+        self.assertAlmostEqual(fit.ConnectorManager.Connectors[0].Origin.X,
+                               0.0)
+        self.assertAlmostEqual(c.line.a.Y, 0.2)
+
+    def test_slide_that_drags_another_pipe_fails(self):
+        a, fit, b, c = self._tee()
+        with _Model([a, fit, b, c], drag=True):
+            held, note = rh.hold_joint(_Doc(), fit, {2})
+        self.assertFalse(held)
+        self.assertIn("moved pipe 3 as well", note)
+
+    def test_pinned_neighbour_is_never_moved(self):
+        a, fit, b = _coupling()
+        a.Pinned = True
+        with _Model([a, fit, b]):
+            held, note = rh.hold_joint(_Doc(), fit, {2})
+        self.assertFalse(held)
+        self.assertIn("pinned", note)
+
 
 # ---------------------------------------------------------------------------
 # Transactions

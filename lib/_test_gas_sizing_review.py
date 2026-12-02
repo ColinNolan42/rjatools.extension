@@ -395,6 +395,21 @@ class T02WriteStepsCheckCommit(unittest.TestCase):
         self.assertEqual(out["stub_failures"], 1)
         self.assertEqual(out["pipes_sized"], 2)
 
+    def test_written_ids_skip_an_existing_appliance_stub(self):
+        # Gas Sizer prepares the diagram at the sizes about to be written:
+        # the stub to an existing appliance is audited, never written, so
+        # the diagram keeps its drawn size (code review 2026-12-02)
+        ids = _need(self.ns, "written_pipe_ids")(self.graph, self.result,
+                                                  self.doc)
+        self.assertEqual(ids, set(self.result["sizes"]))
+        stub = [e for e in self.graph.edges.values()
+                if self.graph.nodes[e.to_node_id].is_gas_fixture][0]
+        self.graph.existing_appliances = [stub.to_node_id]
+        ids = _need(self.ns, "written_pipe_ids")(self.graph, self.result,
+                                                  self.doc)
+        self.assertNotIn(stub.element_id, ids)
+        self.assertEqual(ids, set(self.result["sizes"]) - {stub.element_id})
+
 
 # ===========================================================================
 # 3  Size Gas stops at a 0 MBH total load

@@ -638,13 +638,16 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     # written (assume_written).
     prepared = None
     if oneline is not None:
+        # only the pipes Gas Sizer will write are taken at their new size;
+        # an audited existing appliance stub keeps its drawn size
         prepared = oneline_run.prepare(
             graph, doc, table_id, result,
             downstream_table_id=downstream_table_id,
             heat_content_btu_per_cf=heat_content_btu_per_cf,
             propane_heat_content_btu_per_cf=propane_heat_content,
             existing=existing, is_tie_in=bool(oneline.get("is_tie_in")),
-            breakdown=bool(oneline.get("breakdown")), assume_written=True,
+            breakdown=bool(oneline.get("breakdown")),
+            assume_written=written_pipe_ids(graph, result, doc),
             layout=bool(oneline.get("draw")))
         con.emit(gas_console.gate(prepared["gate"]),
                  gas_console.gate_md(prepared["gate"]))
@@ -720,14 +723,14 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
         def after_writes():
             # inside the sizes' group: one undo. A drawing that fails rolls
             # back its own transactions and the sizes stay.
-            try:
-                return {"name": name,
-                        "drawn": oneline_run.draw(doc, prepared, name,
-                                                  con.logger)}
-            except Exception as ex:
-                revit_helpers._log_entry("ERROR", "gas_sizer_draw", None,
-                                         "Drawing failed: {}".format(ex))
-                return {"name": name, "error": revit_helpers.exc_text(ex)}
+            kept, drawn, err = revit_helpers.run_group(
+                doc, "RJA Tools - Gas One-Line Diagram",
+                lambda: oneline_run.draw(doc, prepared, name, con.logger))
+            if kept:
+                return {"name": name, "drawn": drawn}
+            revit_helpers._log_entry("ERROR", "gas_sizer_draw", None,
+                                     "Drawing failed: {}".format(err))
+            return {"name": name, "error": err}
 
     outcome["writes"] = _write_sizes(doc, con, graph, result, existing_check,
                                      new_construction, run_step,
@@ -741,6 +744,14 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
                 outcome["writes"]["pipe_transaction_error"]),
             "Size Gas - Transaction Error")
     return outcome
+
+
+def written_pipe_ids(graph, result, doc):
+    """Ids of the pipes the write step will size (new distribution pipe and
+    new fixture stubs), from the same sorting the writes use. Reads only."""
+    w = _classify_pipes(graph, result, doc)
+    return set([i["id"] for i in w["to_write"]] +
+               [s["pipe_id"] for s in w["skipped_stubs"]])
 
 
 def not_resized_count(writes):
@@ -885,8 +896,8 @@ def _write_sizes(doc, con, graph, result, existing_check, new_construction,
         _pipes_rolled_back(w, error)
         rolled_back.append(PIPE_STEP)
         tx_errors.append("{}: {}".format(PIPE_STEP, error))
-        con.say("Pipe sizes rolled back, nothing was written: {}".format(
-            error), "error")
+        con.say("The size write was rolled back, nothing was written: "
+                "{}".format(error), "error")
         state["fit"] = _not_run_fittings()
         state["st"] = _not_run_stubs(w["skipped_stubs"])
     fit, st = state["fit"], state["st"]
@@ -1222,6 +1233,7 @@ def _resize_fittings(graph, new_sizes, doc, transition_ids=None,
     def one(node):
         # counts are kept only when the transaction commits
         saved.clear()
+        saved["_done"] = set(done_ids)
         saved.update((k, counts[k]) for k in _FIT_COUNT_KEYS)
         saved.update((k, len(counts[k])) for k in _FIT_LIST_KEYS)
         _resize_one_fitting(node, graph, new_sizes, doc, counts, done_ids,
@@ -1235,6 +1247,8 @@ def _resize_fittings(graph, new_sizes, doc, transition_ids=None,
                 counts[k] = saved[k]
             for k in _FIT_LIST_KEYS:
                 del counts[k][saved[k]:]
+            done_ids.clear()
+            done_ids.update(saved["_done"])
         return err
 
     r = revit_helpers.run_each(doc, "RJA Tools - Gas fitting", nodes, one,

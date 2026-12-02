@@ -290,14 +290,15 @@ class ScriptRollback(unittest.TestCase):
     Source check only; the Revit run is live tested."""
 
     def test_inner_rolled_back_before_group(self):
-        # 2026-12-02: the drawing moved to oneline_run.draw, which rolls
-        # back its open inner transactions and re-raises; the button rolls
-        # back its group only after draw() has raised.
+        # 2026-12-02: the drawing moved to oneline_run.draw. Each step runs
+        # through revit_helpers.run_in_transaction (an open transaction is
+        # rolled back on error, Commit status checked, no Revit dialog) and
+        # a failed step raises; the button rolls back its group after.
         src = open(os.path.join(HERE, "oneline_run.py")).read()
-        i = src.index("    except Exception:\n        # an open inner")
-        body = src[i:i + 900]
-        self.assertIn("t.RollBack()", body)
-        self.assertIn("raise", body)
+        body = src[src.index("def draw("):src.index("def report(")]
+        self.assertIn("revit_helpers.run_in_transaction(", body)
+        self.assertIn("raise RuntimeError", body)
+        self.assertNotIn("Transaction(doc", body)
         self.assertNotIn("except Exception:\n            pass", body)
         btn = open(os.path.join(HERE, "..", "Developer Tools.tab",
                                 "Designer Tools.panel", "One-Line.pushbutton",

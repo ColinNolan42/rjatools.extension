@@ -119,6 +119,17 @@ class TestAssumeWritten(unittest.TestCase):
         self.assertEqual(edges["2"]["size"], "2")
         self.assertEqual(edges["3"]["size"], "2")
 
+    def test_ids_limit_it_to_the_pipes_written(self):
+        # a new stub to an existing appliance is audited, never written
+        edges = {"1": {"id": 1, "required_size": "3", "size": "2",
+                       "diameter_in": 2.0, "is_new": True},
+                 "4": {"id": 4, "required_size": "1", "size": "3/4",
+                       "diameter_in": 0.75, "is_new": True}}
+        oneline_snapshot.assume_sizes_written(edges, {1})
+        self.assertEqual(edges["1"]["size"], "3")
+        self.assertEqual((edges["4"]["size"], edges["4"]["diameter_in"]),
+                         ("3/4", 0.75))
+
 
 if __name__ == "__main__":
     unittest.main()

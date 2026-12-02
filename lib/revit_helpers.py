@@ -2305,6 +2305,26 @@ def _pipe_axis(pipe):
         return None
 
 
+def _pipe_ends(pipe):
+    """The two end points of a pipe as tuples, or None."""
+    try:
+        curve = pipe.Location.Curve
+        return (_xyz_tuple(curve.GetEndPoint(0)),
+                _xyz_tuple(curve.GetEndPoint(1)))
+    except Exception:
+        return None
+
+
+def _same_ends(a, b, tol=1e-4):
+    """Both end points within tol (feet). Pure."""
+    if a is None or b is None:
+        return a is b
+    for p, q in zip(a, b):
+        if sum((p[i] - q[i]) ** 2 for i in range(3)) ** 0.5 > tol:
+            return False
+    return True
+
+
 def _open_piping_connectors(element):
     manager = _get_connector_manager(element)
     out = []
@@ -2384,15 +2404,25 @@ def hold_joint(doc, fitting, lost_ids, max_ft=SLIDE_MAX_FT):
         return False, "no open connector pair between the fitting and " \
                       "pipe {}".format(lost_id)
     fc, pc, _ = best
-    for other_id in sorted(neighbour_ids(fitting)):
-        other = get_element_by_id(doc, other_id)
-        if not is_pipe(other) or not is_new_construction(other, doc):
-            continue
+    still = neighbour_ids(fitting)
+    # Every element still joined to the fitting may be dragged by the move,
+    # so all of them shall be new construction, unpinned pipes (a tee
+    # branch on an existing main is never touched; code review 2026-12-02)
+    ends_before = {}
+    for nid in still:
+        el = get_element_by_id(doc, nid)
+        if not is_pipe(el) or not is_new_construction(el, doc):
+            return False, ("element {} joined to the fitting is not a new "
+                           "construction pipe, so the fitting is not "
+                           "moved".format(nid))
         try:
-            if other.Pinned:
-                continue
+            if el.Pinned:
+                return False, "pipe {} is pinned".format(nid)
         except Exception:
             pass
+        ends_before[nid] = _pipe_ends(el)
+    for other_id in sorted(still):
+        other = get_element_by_id(doc, other_id)
         axis = _pipe_axis(other)
         if axis is None:
             continue
@@ -2427,7 +2457,15 @@ def hold_joint(doc, fitting, lost_ids, max_ft=SLIDE_MAX_FT):
             return False, "rejoin failed: {}".format(exc_text(exc))
         doc.Regenerate()
         now = neighbour_ids(fitting)
-        if lost_id in now and other_id in now:
+        # every joint the fitting had is back, and no pipe other than the
+        # slide pipe and the rejoined one moved
+        moved = [nid for nid in still if nid != other_id
+                 and not _same_ends(ends_before[nid],
+                                    _pipe_ends(get_element_by_id(doc, nid)))]
+        if moved:
+            return False, ("the slide moved pipe {} as well".format(
+                ", ".join(str(i) for i in moved)))
+        if lost_id in now and still <= now:
             inches = 12.0 * (sum(v * v for v in move) ** 0.5)
             note = "joint held, moved {:.2f} in. along pipe {}".format(
                 inches, other_id)
@@ -2499,5 +2537,14 @@ def run_group(doc, name, fn):
     if isinstance(result, dict) and result.get("rollback"):
         group.RollBack()
         return False, result, result.get("reason") or "rolled back"
-    group.Assimilate()
+    try:
+        group.Assimilate()
+    except Exception as exc:
+        try:
+            group.RollBack()
+        except Exception:
+            pass
+        _log_entry("ERROR", "run_group", None,
+                   "{} could not be kept: {}".format(name, exc_text(exc)))
+        return False, result, exc_text(exc)
     return True, result, None

@@ -100,43 +100,39 @@ def draw(doc, prepared, name, logger=None):
     Returns {"view", "sym_rows", "counts", "draw_errors"}."""
     import traceback
     import oneline_draw
-    from Autodesk.Revit.DB import Transaction
-    t1 = t2 = None
-    try:
-        t1 = Transaction(doc, "One-Line symbols")
-        t1.Start()
-        syms, sym_rows = oneline_draw.ensure_symbols(doc)
-        t1.Commit()
-        t2 = Transaction(doc, "One-Line drafting view")
-        t2.Start()
-        view = oneline_draw.create_view(doc, name)
-        counts, draw_errors = oneline_draw.draw(
-            doc, view, prepared["lay"]["prims"], syms)
+    import revit_helpers
+    box = {}
+
+    def symbols():
+        box["syms"], box["sym_rows"] = oneline_draw.ensure_symbols(doc)
+
+    def view_and_diagram():
+        box["view"] = oneline_draw.create_view(doc, name)
+        box["counts"], box["draw_errors"] = oneline_draw.draw(
+            doc, box["view"], prepared["lay"]["prims"], box["syms"])
         if prepared.get("breakdown") is not None:
             # a table that cannot be drawn never costs the diagram
             try:
-                oneline_draw.draw_breakdown(doc, view, prepared["breakdown"],
+                oneline_draw.draw_breakdown(doc, box["view"],
+                                            prepared["breakdown"],
                                             prepared["lay"]["bounds"])
             except Exception as ex:
                 if logger is not None:
                     logger.error(traceback.format_exc())
-                draw_errors.append(
+                box["draw_errors"].append(
                     "Developed Length Breakdown table not drawn: {0}".format(
                         ex))
-        t2.Commit()
-    except Exception:
-        # an open inner transaction is rolled back before the group
-        # (review n61); a failed rollback is logged, never passed over
-        for t in (t2, t1):
-            try:
-                if t is not None and t.HasStarted() and not t.HasEnded():
-                    t.RollBack()
-            except Exception as rb:
-                if logger is not None:
-                    logger.error("Transaction rollback failed: {0}".format(rb))
-        raise
-    return {"view": view, "sym_rows": sym_rows, "counts": counts,
-            "draw_errors": draw_errors}
+
+    # each step through run_in_transaction: an open transaction is rolled
+    # back on error (review n61), warnings never open a Revit dialog and
+    # the Commit status is checked; the caller's group then rolls back
+    for label, step in (("One-Line symbols", symbols),
+                        ("One-Line drafting view", view_and_diagram)):
+        err = revit_helpers.run_in_transaction(doc, label, step)
+        if err is not None:
+            raise RuntimeError("{0}: {1}".format(label, err))
+    return {"view": box["view"], "sym_rows": box["sym_rows"],
+            "counts": box["counts"], "draw_errors": box["draw_errors"]}
 
 
 def report(emit, prepared, drawn, name, extra_warnings=()):

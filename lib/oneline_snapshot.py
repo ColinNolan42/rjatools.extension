@@ -152,11 +152,15 @@ def _edge_table(edge, table_id, downstream_table_id, sizing_result):
     return table_id
 
 
-def assume_sizes_written(edges):
+def assume_sizes_written(edges, ids=None):
     """Take every new construction pipe with a required size at that size,
-    as it will be once Gas Sizer writes it (size and diameter). Existing
-    pipe keeps its modeled size. Changes edges in place; returns it."""
+    as it will be once Gas Sizer writes it (size and diameter). ids (the
+    pipes the write step sizes, gas_run.written_pipe_ids) limits it to
+    those: an audited stub to an existing appliance keeps its drawn size.
+    Existing pipe keeps its modeled size. Changes edges in place."""
     for e in edges.values():
+        if ids is not None and e.get("id") not in ids:
+            continue
         need = e.get("required_size")
         inches = sizing_engine.NOMINAL_TO_INCHES.get(need) if need else None
         if e.get("is_new") is not False and inches is not None:
@@ -169,7 +173,8 @@ def snapshot(graph, doc, table_id, sizing_result=None,
              downstream_table_id=None, assume_written=False):
     """Plain dict snapshot of the graph for the One-Line pure layers.
 
-    assume_written (Gas Sizer, 2026-12-02): the diagram is prepared BEFORE
+    assume_written (Gas Sizer, 2026-12-02; True or the set of pipe ids
+    the writes will size): the diagram is prepared BEFORE
     the sizes are written, so every new construction pipe with a required
     size is taken at that size (size and diameter), as it will be once
     written. Existing pipe keeps its modeled size."""
@@ -227,7 +232,8 @@ def snapshot(graph, doc, table_id, sizing_result=None,
         }
 
     if assume_written:
-        assume_sizes_written(edges)
+        assume_sizes_written(
+            edges, None if assume_written is True else set(assume_written))
 
     _place_joints(nodes, edges)
 
