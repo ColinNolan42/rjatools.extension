@@ -871,11 +871,23 @@ class _Engine(object):
         Returns the new occupancy list, or None."""
         n = len(br["segments"])
         end = br["end"]
+        # extra columns a Segment before the last needs so its valves and
+        # label fit on its horizontal piece (the stretch search only widens
+        # the last Segment)
+        extra = [0] * n
+        for i in range(n - 1):
+            x_start = X(cx + riser_dx) if (i == 0 and from_y is not None and
+                                          abs(from_y - y) > 1e-6) else (
+                start_xy[0] if (i == 0 and start_xy is not None) else
+                X(cx + i + sum(extra[:i])))
+            extra[i] = self._valve_cols(self.segs[br["segments"][i]],
+                                        X(cx + i + sum(extra[:i]) + 1) - x_start)
+        off = [sum(extra[:i]) for i in range(n + 1)]
         for stretch in range(min_stretch, MAX_STRETCH + 1):
             pts_list = []
             for i in range(n):
-                c0 = cx + i
-                c1 = cx + i + 1 + (stretch if i == n - 1 else 0)
+                c0 = cx + i + off[i]
+                c1 = cx + i + off[i] + 1 + extra[i] + (stretch if i == n - 1 else 0)
                 pts = [(X(c0), y), (X(c1), y)]
                 if i == 0 and from_y is not None and abs(from_y - y) > 1e-6:
                     xr = X(cx + riser_dx)
@@ -885,7 +897,7 @@ class _Engine(object):
                 elif i == 0 and start_xy is not None:
                     pts = [start_xy, (X(c1), y)]
                 pts_list.append(pts)
-            ce = cx + n + stretch
+            ce = cx + n + off[n] + stretch
             end_xy, end_dir = (X(ce), y), (1.0, 0.0)
             if end["type"] == "terminal":
                 # the last unit on a header turns like the others on that
@@ -914,6 +926,20 @@ class _Engine(object):
                 return res
         return None
 
+    def _valve_cols(self, seg, avail_ft):
+        """Extra whole columns a Segment's horizontal piece of avail_ft needs
+        for its valves and, after the last one, its label (0 without
+        valves)."""
+        k = len(seg.get("valves") or [])
+        if not k:
+            return 0
+        w, _h = _text_size(seg.get("label") or [""])
+        need = (VALVE_FROM_START_FT + (k - 1) * VALVE_PITCH_FT +
+                max(PRV_HALF_L, ISO_HALF_L) + w + 2.0 * LABEL_GAP_FT)
+        if need <= avail_ft + 1e-6:
+            return 0
+        return int(math.ceil((need - avail_ft) / COL_FT - 1e-9))
+
     def _is_inline(self, leg, j):
         end = leg["end"]
         return (end["type"] == "terminal" and
@@ -930,18 +956,27 @@ class _Engine(object):
                 abs(self.y_header(self._z(run["end"])) - y) < 1e-6 or
                 self.band(self._z(run["end"])) == self.band(self._z(j))):
             cont = run
-        pushable = cont is not None and any(
-            l is not cont and l["end"]["type"] == "junction" for l in legs)
+        # a tap holding junctions, with a leg placed after it (the run, or
+        # its continuation) that may need the tap moved
+        pushable = len(legs) > 1 and any(
+            t["end"]["type"] == "junction" for t in j["taps"])
+        # a tap header moved off this row may sit on the other side of it:
+        # tried at each push before pushing further (G11C 2026-12-02)
+        flips = (False, True) if pushable else (False,)
         for push in range(0, (MAX_STRETCH + 1) if pushable else 1):
-            res = self._junction_once(j, c, y, occ, legs, run, cont, push)
-            if res is not None:
-                if push:
-                    self.log.append("branch pushed {0} col(s) right at "
-                                    "junction {1}".format(push, j["node_id"]))
-                return res
+            for flip in flips:
+                res = self._junction_once(j, c, y, occ, legs, run, cont,
+                                          push, flip)
+                if res is not None:
+                    if push:
+                        self.log.append("branch pushed {0} col(s) right at "
+                                        "junction {1}".format(push,
+                                                              j["node_id"]))
+                    return res
         return None
 
-    def _junction_once(self, j, c, y, occ, legs, run, cont, push):
+    def _junction_once(self, j, c, y, occ, legs, run, cont, push,
+                       flip=False):
         trial = occ
         used = {}          # direction -> vertical legs already at this tee
         reach = 0          # columns of node line drawn right of c
@@ -961,7 +996,7 @@ class _Engine(object):
                 else 0
             for jog in range(first, jogs + first):
                 res, d_key = self.leg(leg, c, y, trial, jog, used, reach,
-                                      j["node_id"], push)
+                                      j["node_id"], push, flip)
                 if res is not None:
                     break
             if res is None:
@@ -1000,7 +1035,8 @@ class _Engine(object):
                 return not seg.get("is_existing")
         return True
 
-    def leg(self, leg, c, y, occ, jog, used, reach=0, jid=None, push=0):
+    def leg(self, leg, c, y, occ, jog, used, reach=0, jid=None, push=0,
+            flip=False):
         """A leg leaving the header vertically: a drop or riser to its
         equipment, or a riser to its own header at its level. Returns
         (occupancy or None, direction)."""
@@ -1028,7 +1064,7 @@ class _Engine(object):
             if self.fits(new, occ):
                 return occ + new, d
             return None, d
-        return self._header_leg(leg, c, y, occ, jog, used, ext, push)
+        return self._header_leg(leg, c, y, occ, jog, used, ext, push, flip)
 
     def _header_rows(self, y, s):
         """Rows a header on its parent's row may move to: the way its
@@ -1042,7 +1078,8 @@ class _Engine(object):
             out += [y + s * k * ROW_FT, y - s * k * ROW_FT]
         return out
 
-    def _header_leg(self, leg, c, y, occ, jog, used, ext, push=0):
+    def _header_leg(self, leg, c, y, occ, jog, used, ext, push=0,
+                    flip=False):
         end = leg["end"]
         ty = self.y_header(self._z(end))
         cands = [ty]
@@ -1051,6 +1088,8 @@ class _Engine(object):
             # units hang (G2 2026-11-19: first floor boilers off the first
             # floor main went up into the roof labels and failed)
             s = 1 if self.hangs_up(self._z(end)) else -1
+            if flip:
+                s = -s
             cands = self._header_rows(y, s)
         d = 1 if cands[0] > y else -1
         if jog < used.get(d, 0):

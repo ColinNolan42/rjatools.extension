@@ -590,5 +590,47 @@ class MultiStorySplit(unittest.TestCase):
                 self.assertEqual(L.all_clashes(out["prims"]), [], keep)
 
 
+class BenchLayoutFixes(unittest.TestCase):
+    """Gas benches G11 to G14 (2026-12-02, Colin approved the fixes).
+    Mid stream PRV on a Segment before the last (G13-MC, G13C-MB, G13C-MC,
+    G14-MB): the valve and label did not fit the short piece after the
+    meter riser and only the last Segment could stretch, so every try
+    clashed; header() now widens that Segment. G11C: a tap header moved off
+    its row was only tried below, where the main run could not pass; it is
+    now tried on the other side too, before pushing further."""
+
+    PRV_BENCHES = ("oneline_g13_mc.json", "oneline_g13c_mb.json",
+                   "oneline_g13c_mc.json", "oneline_g14_mb.json")
+
+    def _lay(self, name):
+        snap = _load(name)
+        calls = [0]
+        orig = L._Engine.fits
+
+        def counting(eng, new, occ):
+            calls[0] += 1
+            return orig(eng, new, occ)
+        L._Engine.fits = counting
+        try:
+            out = L.layout(S.build(snap), notes=["NOTE"] * 7)
+        finally:
+            L._Engine.fits = orig
+        return out, calls[0]
+
+    def test_mid_stream_prv_benches_lay_out(self):
+        for name in self.PRV_BENCHES:
+            out, checks = self._lay(name)
+            self.assertFalse(L.failed(out["log"]), name)
+            self.assertEqual(L.all_clashes(out["prims"]), [], name)
+            self.assertLess(checks, L.MAX_CHECKS // 10, name)
+            self.assertTrue(_of(out, t="symbol", role="prv"), name)
+
+    def test_g11c_lays_out_well_inside_the_budget(self):
+        out, checks = self._lay("oneline_g11c.json")
+        self.assertFalse(L.failed(out["log"]))
+        self.assertEqual(L.all_clashes(out["prims"]), [])
+        self.assertLess(checks, 500)
+
+
 if __name__ == "__main__":
     unittest.main()
