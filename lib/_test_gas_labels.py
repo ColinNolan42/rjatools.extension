@@ -45,6 +45,15 @@ class PipeLabel(unittest.TestCase):
         self.assertEqual(gl.pipe_label("1", 6.5), '1"G, 7\'')
         self.assertEqual(gl.pipe_label("1", 6.49), '1"G, 6\'')
 
+    def test_existing_marked_e(self):
+        # Colin, 2026-12-02 (G6C): existing pipe reads (E) ahead of the size
+        self.assertEqual(gl.pipe_label("2 K&L", 60, existing=True),
+                         '(E) 2"G, 60\'')
+        self.assertEqual(gl.pipe_label("2", None, True), '(E) 2"G')
+        self.assertEqual(gl.segment_label("1-1/4", 36, 180, True),
+                         ['(E) 1-1/4"G, 36\'', "180 MBH"])
+        self.assertEqual(gl.pipe_label("2", 60), '2"G, 60\'')
+
     def test_short_segment_never_zero(self):
         self.assertEqual(gl.pipe_label("1", 0.3), '1"G, 1\'')
 

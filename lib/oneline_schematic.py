@@ -211,7 +211,8 @@ class _Builder(object):
             seg["on_longest"] = (seg["start_node"] in g.path and
                                  end_node in g.path)
         seg["label"] = gas_labels.segment_label(seg["size"], seg["length_ft"],
-                                                seg["mbh"])
+                                                seg["mbh"],
+                                                seg.get("is_existing"))
 
     def _leg_dir(self, jid, hop):
         """Direction of a leg leaving junction jid, from a point at least
@@ -502,7 +503,7 @@ def build(snap):
         existing = dict(existing)
         existing["label"] = gas_labels.segment_label(
             existing.get("size_nominal"), existing.get("length_ft"),
-            float(existing.get("load_mbh") or 0.0) + root_mbh)
+            float(existing.get("load_mbh") or 0.0) + root_mbh, True)
     sch = {"origin": origin, "root": root, "segments": b.segments,
            "origin_kind": snap.get("origin_kind") or "meter",
            "existing": existing,
@@ -576,12 +577,14 @@ def _balance_trunk_labels(sch):
         if seg is None:
             # the existing run keeps its MBH line, only the length changes
             ex["label_ft"] = n
-            ex["label"] = [gas_labels.pipe_label(ex.get("size_nominal"), n),
+            ex["label"] = [gas_labels.pipe_label(ex.get("size_nominal"), n,
+                                                 True),
                            ex["label"][1]]
         else:
             seg["label_ft"] = n
             seg["label"] = gas_labels.segment_label(seg["size"], n,
-                                                    seg["mbh"])
+                                                    seg["mbh"],
+                                                    seg.get("is_existing"))
 
 
 # ---------------------------------------------------------------------------

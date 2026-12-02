@@ -476,6 +476,7 @@ class Synthetic(unittest.TestCase):
         s["edges"]["10"]["is_new"] = True
         seg = S.build(s)["segments"]["S1"]
         self.assertFalse(seg["is_existing"])
+        self.assertFalse(seg["label"][0].startswith("(E)"))
 
     def test_existing_phase_pipe_is_existing(self):
         s = self._phased()
@@ -483,6 +484,7 @@ class Synthetic(unittest.TestCase):
         s["origin_phase"] = "New Construction"     # meter phase is ignored
         seg = S.build(s)["segments"]["S1"]
         self.assertTrue(seg["is_existing"])
+        self.assertTrue(seg["label"][0].startswith("(E) "))
 
     # --- review n2: label shows Size Gas's name when the diameter matches ---
     def test_csst_label_uses_required_name(self):

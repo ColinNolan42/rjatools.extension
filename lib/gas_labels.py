@@ -6,6 +6,7 @@ The one home for gas One-Line label text (rebuild plan step 1, 2026-11-18).
 
     pipe_label("3", 25.2)              -> '3"G, 25\''
     pipe_label("1-1/4 K&L", 6.4)       -> '1-1/4"G, 6\''   (material stripped)
+    pipe_label("2", 60, existing=True) -> '(E) 2"G, 60\''
     mbh_text(1615)                     -> '1615 MBH'
     fixture_label("RTU-1", 64.8)       -> ['RTU-1', '64.8 MBH']
     cap_label("FUTURE", 120)           -> ['FUTURE', '120 MBH']
@@ -17,6 +18,9 @@ Rules (Colin):
 - Copper "K&L" and any other material word after the size is stripped; the
   material is stated once in the notes block instead.
 - Line 2 is the cumulative MBH.
+- Existing pipe (the entered tie in run, or any modeled pipe not created in
+  the project's last phase) is marked (E) ahead of the size: (E) 2"G, 60'
+  (Colin, 2026-12-02, G6C).
 - A FUTURE cap carries its planned MBH; at 0 MBH it is a data error the
   One-Line gate refuses (Colin, 2026-11-20).
 - The notes wording lives only in NOTES_TEMPLATE (firm wording pending).
@@ -122,8 +126,11 @@ def _is_inch_size(s):
     return bool(s) and s[0].isdigit()
 
 
-def pipe_label(nominal, length_ft):
-    """Line 1 of a pipe label: 3"G, 25'.
+EXISTING_MARK = "(E)"
+
+
+def pipe_label(nominal, length_ft, existing=False):
+    """Line 1 of a pipe label: 3"G, 25'. Existing pipe: (E) 3"G, 25'.
 
     CSST sizes keep their EHD name with G: EHD-13G, 25'. No size gives the
     length only (the One-Line gate rejects unsized pipe before drawing).
@@ -132,14 +139,16 @@ def pipe_label(nominal, length_ft):
     ft = feet(length_ft)
     length = "{0}'".format(ft) if ft is not None else ""
     if s is None:
-        return length
-    if _is_inch_size(s):
-        size = '{0}"G'.format(s)
+        text = length
     else:
-        size = "{0}G".format(s)
-    if not length:
-        return size
-    return "{0}, {1}".format(size, length)
+        if _is_inch_size(s):
+            size = '{0}"G'.format(s)
+        else:
+            size = "{0}G".format(s)
+        text = "{0}, {1}".format(size, length) if length else size
+    if existing and text:
+        return "{0} {1}".format(EXISTING_MARK, text)
+    return text
 
 
 def mbh_number(mbh):
@@ -156,9 +165,9 @@ def mbh_text(mbh):
     return "{0} MBH".format(mbh_number(mbh))
 
 
-def segment_label(nominal, length_ft, mbh):
+def segment_label(nominal, length_ft, mbh, existing=False):
     """Both lines of a pipe label."""
-    return [pipe_label(nominal, length_ft), mbh_text(mbh)]
+    return [pipe_label(nominal, length_ft, existing), mbh_text(mbh)]
 
 
 def fixture_label(name, mbh):

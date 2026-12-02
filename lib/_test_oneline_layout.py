@@ -425,7 +425,7 @@ class ForcedCollision(unittest.TestCase):
         self.assertTrue(out["log"], "expected a stretch or a row move")
 
 
-EXISTING_LABEL = '2"G, 60' + "'"
+EXISTING_LABEL = '(E) 2"G, 60' + "'"
 
 
 class TieIn(unittest.TestCase):
