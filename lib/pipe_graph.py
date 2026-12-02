@@ -368,7 +368,7 @@ def is_existing_name(name):
     """True when FIXTURE_NAME marks existing equipment with the (E) prefix.
     Most engineers model existing equipment as new construction and name it
     "(E) RTU-1" (Colin, 2026-12-02). Pure."""
-    return (name or "").strip().upper().startswith(EXISTING_PREFIX)
+    return _name_text(name).upper().startswith(EXISTING_PREFIX)
 
 
 def gas_end_kind(load_raw, plain_number=None, name=None, existing=False,
@@ -409,32 +409,57 @@ def gas_end_kind(load_raw, plain_number=None, name=None, existing=False,
         if existing or is_existing_name(name):
             return "bad", "zero_load", EXISTING_NO_LOAD, 0.0
         return "bad", "zero_load", "GAS_LOAD_MBH is 0", 0.0
-    text = (name or "").strip()
-    if not text or text.upper() == "UNNAMED":
+    if not _name_text(name) or _name_text(name).upper() == "UNNAMED":
         return "bad", "no_name", (
             "No FIXTURE_NAME (load {:g} MBH)".format(load)), load
     return "fixture", None, None, load
 
 
-def carries_gas_load(element):
-    """True when the element (instance or Type) carries GAS_LOAD_MBH, with a
-    value or blank: it is a gas fixture (gas_end_kind). The one test for
-    the walk, the existing appliance check and tie_in."""
-    if revit_helpers.get_instance_or_type_parameter_value(
-            element, shared_params.PARAM_GAS_LOAD_MBH) is not None:
+def _name_text(name):
+    """FIXTURE_NAME as stripped text, whatever its storage type (an Integer
+    or Yes/No FIXTURE_NAME reads as int or bool)."""
+    return ("" if name is None else str(name)).strip()
+
+
+def has_gas_load_param(element, connector_count, load_raw):
+    """Does the element carry GAS_LOAD_MBH as a gas fixture? A value always
+    counts. A BLANK parameter counts only on a one connector element (a gas
+    cap or a single connection appliance): a project parameter bound to the
+    pipe fitting category would otherwise make every elbow and tee a 0 MBH
+    fixture. Never raises."""
+    if load_raw is not None:
         return True
+    if connector_count != 1:
+        return False
     return revit_helpers.has_instance_or_type_parameter(
         element, shared_params.PARAM_GAS_LOAD_MBH)
 
 
-def fixture_stop_message(graph):
+def carries_gas_load(element):
+    """True when the element carries a GAS_LOAD_MBH value (instance or
+    Type): an existing appliance on a tie in run is a gas fixture fed by
+    new piping. Same rule as the walk (gas_end_kind)."""
+    return revit_helpers.get_instance_or_type_parameter_value(
+        element, shared_params.PARAM_GAS_LOAD_MBH) is not None
+
+
+STOP_ALERT_LINES = 12
+
+
+def fixture_stop_message(graph, limit=None):
     """The stop text when any gas fixture or cap has 0 MBH, a load that
     cannot be read, or no name, else None (Colin, 2026-12-02). Every one is
-    listed by id. The engineer completes the system on plan and runs again,
-    so the sizes and the diagram are accurate. Nothing is sized or drawn."""
+    listed by id (limit: at most that many, then "and N more", for the
+    popup; the console prints the full list). The engineer completes the
+    system on plan and runs again, so the sizes and the diagram are
+    accurate. Nothing is sized or drawn."""
     errors = list(getattr(graph, "data_errors", None) or [])
     if not errors:
         return None
+    extra = 0
+    if limit is not None and len(errors) > limit:
+        extra = len(errors) - limit
+        errors = errors[:limit]
     lines = ["Gas sizing stopped. Every gas fixture and cap needs a "
              "FIXTURE_NAME and a GAS_LOAD_MBH greater than 0.",
              "",
@@ -443,8 +468,11 @@ def fixture_stop_message(graph):
              ""]
     for d in errors:
         lines.append("  {0}  {1}: {2}.".format(
-            d.get("element_id"), (d.get("name") or "").strip() or "UNNAMED",
+            d.get("element_id"), _name_text(d.get("name")) or "UNNAMED",
             str(d.get("message") or d.get("kind") or "").rstrip(".")))
+    if extra:
+        lines.append("  ... and {0} more, listed in the console.".format(
+            extra))
     return "\n".join(lines)
 
 
@@ -930,10 +958,15 @@ def _process_family_instance(graph, doc, element, parent_node_id, visited, queue
         # A Double with units (HVAC Power) reads in internal units (n=57)
         plain = revit_helpers.parameter_is_plain_number(
             element, shared_params.PARAM_GAS_LOAD_MBH)
-    has_param = gas_load_mbh is not None or carries_gas_load(element)
+    has_param = has_gas_load_param(element, connector_count, gas_load_mbh)
+    existing = eid in (graph.existing_appliances or [])
+    if has_param and not existing:
+        # A meter run also walks existing piping: an existing phase
+        # appliance at 0 MBH reads "Existing gas fixture has no load".
+        # Wording only; is_new_construction fails closed.
+        existing = not revit_helpers.is_new_construction(element, doc)
     kind, error_kind, problem, load = gas_end_kind(
-        gas_load_mbh, plain, fixture_name,
-        existing=eid in (graph.existing_appliances or []),
+        gas_load_mbh, plain, fixture_name, existing=existing,
         has_load_param=has_param)
     is_gas_fixture = kind != "none"
 

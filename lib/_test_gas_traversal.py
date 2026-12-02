@@ -75,6 +75,9 @@ class _Model(object):
             "get_pipe_diameter_inches": lambda el: 0.5,
             "get_element_location": lambda el: None,
             "get_element_family_name": lambda el: el.params.get("family"),
+            # every stub element is new construction unless it says not
+            "is_new_construction":
+                lambda el, doc: not el.params.get("_existing"),
         }
         for name, fn in patches.items():
             self._saved[name] = getattr(revit_helpers, name)

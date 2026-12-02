@@ -839,12 +839,14 @@ def main():
     # 2026-12-02): the engineer completes the system first.
     fixture_stop = pipe_graph.fixture_stop_message(graph)
     if fixture_stop is not None:
-        _alert(fixture_stop, "error")
-        _say("Stopped: {} gas fixture(s) or cap(s) have no load or no name. "
-             "No changes were made to the model.".format(
-                 len(graph.data_errors)), "error")
+        # popup capped, the console carries every id
+        _alert(pipe_graph.fixture_stop_message(
+            graph, limit=pipe_graph.STOP_ALERT_LINES), "error")
+        _say(fixture_stop, "error")
         return
 
+    # Safety net: a 0 MBH total means every fixture is a data error, which
+    # the fixture stop above already catches.
     zero_load = pipe_graph.zero_load_stop_message(graph)
     if zero_load is not None:
         _alert(zero_load, "error")

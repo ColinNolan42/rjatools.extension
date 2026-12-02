@@ -146,5 +146,128 @@ class TestWalkUsesTheRule(unittest.TestCase):
                       pipe_graph.fixture_stop_message(g))
 
 
+class _Declared(_Elem):
+    """A stub that answers LookupParameter for the parameters it declares,
+    with or without a value (a blank GAS_LOAD_MBH)."""
+
+    def __init__(self, eid, kind, connectors, params=None, declared=()):
+        _Elem.__init__(self, eid, kind, connectors, params)
+        self.declared = set(declared) | set(self.params)
+
+    def LookupParameter(self, name):
+        return object() if name in self.declared else None
+
+
+class TestReviewFixes(unittest.TestCase):
+    """Code review of 416f016 (2026-12-02)."""
+
+    def _walk(self, elements):
+        with _Model(elements) as m:
+            return pipe_graph.build_network(m.elements[1], None)
+
+    def _meter_pipe(self, to_id):
+        return [_Elem(1, "FamilyInstance", [_c(0, 10, direction="Out")],
+                      {"family": "Gas Meter"}),
+                _Elem(10, "Pipe", [_c(0, 1), _c(1, to_id)])]
+
+    def test_blank_load_on_a_cap_stops(self):
+        cap = _Declared(3, "FamilyInstance", [_c(0, 10)],
+                        {"FIXTURE_NAME": "RTU-1"}, declared=["GAS_LOAD_MBH"])
+        g = self._walk(self._meter_pipe(3) + [cap])
+        self.assertTrue(g.nodes[3].is_gas_fixture)
+        self.assertEqual(g.data_errors[0]["message"], "GAS_LOAD_MBH is blank")
+
+    def test_blank_load_on_an_elbow_is_not_a_fixture(self):
+        # a project parameter bound to pipe fittings: elbows stay fittings
+        elbow = _Declared(3, "FamilyInstance", [_c(0, 10), _c(1, 11)],
+                          {"family": "Elbow"}, declared=["GAS_LOAD_MBH"])
+        pipe2 = _Elem(11, "Pipe", [_c(0, 3), _c(1, 4)])
+        cap = _Elem(4, "FamilyInstance", [_c(0, 11)],
+                    {"GAS_LOAD_MBH": 80.0, "FIXTURE_NAME": "RTU-1"})
+        g = self._walk(self._meter_pipe(3) + [elbow, pipe2, cap])
+        self.assertFalse(g.nodes[3].is_gas_fixture)
+        self.assertTrue(g.nodes[4].is_gas_fixture)
+        self.assertEqual(g.data_errors, [])
+
+    def test_two_connector_appliance_with_load_is_a_terminal(self):
+        # bench n20: an RTU with a gas and a condensate connector
+        rtu = _Elem(3, "FamilyInstance",
+                    [_c(0, 10), _c(1, 20, "Sanitary")],
+                    {"GAS_LOAD_MBH": 80.0, "FIXTURE_NAME": "UH-X1"})
+        drain = _Elem(20, "Pipe", [_c(0, 3, "Sanitary"), _c(1, None)])
+        g = self._walk(self._meter_pipe(3) + [rtu, drain])
+        self.assertTrue(g.nodes[3].is_gas_fixture)
+        self.assertNotIn(20, g.edges)
+        self.assertIsNone(pipe_graph.fixture_stop_message(g))
+
+    def test_existing_phase_wording_on_a_meter_run(self):
+        cap = _Elem(3, "FamilyInstance", [_c(0, 10)],
+                    {"GAS_LOAD_MBH": 0.0, "FIXTURE_NAME": "WH-1",
+                     "_existing": True})
+        g = self._walk(self._meter_pipe(3) + [cap])
+        self.assertEqual(g.data_errors[0]["message"],
+                         pipe_graph.EXISTING_NO_LOAD)
+
+    def test_new_construction_zero_load_wording(self):
+        cap = _Elem(3, "FamilyInstance", [_c(0, 10)],
+                    {"GAS_LOAD_MBH": 0.0, "FIXTURE_NAME": "WH-1"})
+        g = self._walk(self._meter_pipe(3) + [cap])
+        self.assertEqual(g.data_errors[0]["message"], "GAS_LOAD_MBH is 0")
+
+    def test_name_that_is_not_text(self):
+        self.assertEqual(pipe_graph.gas_end_kind(50.0, True, 101)[0],
+                         "fixture")
+        self.assertEqual(pipe_graph.gas_end_kind(0.0, True, 7)[2],
+                         "GAS_LOAD_MBH is 0")
+        self.assertFalse(pipe_graph.is_existing_name(True))
+
+    def test_popup_is_capped(self):
+        class G(object):
+            data_errors = [{"element_id": i, "name": "C-{}".format(i),
+                            "kind": "zero_load",
+                            "message": "GAS_LOAD_MBH is 0"}
+                           for i in range(30)]
+        short = pipe_graph.fixture_stop_message(
+            G(), limit=pipe_graph.STOP_ALERT_LINES)
+        full = pipe_graph.fixture_stop_message(G())
+        self.assertIn("... and 18 more, listed in the console.", short)
+        self.assertIn("  29  C-29", full)
+        self.assertNotIn("  29  C-29", short)
+
+
+class TestTieInCap(unittest.TestCase):
+
+    def test_gas_cap_with_load_is_not_a_plain_cap(self):
+        import tie_in
+
+        class _Cat(object):
+            Name = "Pipe Fittings"
+
+        class _Cap(object):
+            Category = _Cat()
+
+            def __init__(self, declared):
+                self.declared = declared
+
+            def LookupParameter(self, name):
+                return object() if name in self.declared else None
+
+        saved = (tie_in.revit_helpers.is_pipe,
+                 tie_in.revit_helpers.get_connectors,
+                 tie_in.revit_helpers.get_parameter_value)
+        try:
+            tie_in.revit_helpers.is_pipe = lambda e: False
+            tie_in.revit_helpers.get_connectors = lambda e: [
+                {"connector_index": 0, "domain": "DomainPiping",
+                 "is_connected": True, "connected_element_id": 9}]
+            tie_in.revit_helpers.get_parameter_value = lambda e, n: None
+            self.assertFalse(tie_in._is_cap(_Cap(["GAS_LOAD_MBH"])))
+            self.assertTrue(tie_in._is_cap(_Cap([])))
+        finally:
+            (tie_in.revit_helpers.is_pipe,
+             tie_in.revit_helpers.get_connectors,
+             tie_in.revit_helpers.get_parameter_value) = saved
+
+
 if __name__ == "__main__":
     unittest.main()

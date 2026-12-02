@@ -710,12 +710,11 @@ def build_warning_groups(existing=(), prv=(), table_limit=(), no_load=(),
     for w in table_limit:
         groups.append({"title": "IFGC table limit", "text": w})
     if data_errors:
-        # n=10/11: a 0 MBH or unreadable load is a data error
+        # a 0 MBH, unreadable or blank load, or no name (2026-12-02)
         groups.append({
             "title": "Data errors",
-            "text": "{0} gas fixture(s) have a load of 0 MBH or one that "
-                    "cannot be read. Each carries no load and does not set "
-                    "the longest run. Enter the load and run Size Gas "
+            "text": "{0} gas fixture(s) have no load, an unreadable load "
+                    "or no name. Fix each one on plan and run Size Gas "
                     "again.".format(len(data_errors)),
             "headers": ["Element ID", "Fixture", "Problem"],
             "rows": [[str(d.get("element_id")), d.get("name") or "UNNAMED",
@@ -877,9 +876,8 @@ def data_errors_section(data_errors=(), unsized_zero_load=(), tapped=()):
         out += cr.section("Data Errors", "{0} fixture(s)".format(
             len(data_errors)))
         out += cr.callout(
-            "{0} gas fixture(s) have a load of 0 MBH or one that cannot be "
-            "read. Each carries no load and does not set the developed "
-            "length. Enter the load and run Size Gas again.".format(
+            "{0} gas fixture(s) have no load, an unreadable load or no "
+            "name. Fix each one on plan and run Size Gas again.".format(
                 len(data_errors)), "error")
         out += cr.table(["Element ID", "Fixture", "Problem"],
                         _data_error_rows(data_errors),

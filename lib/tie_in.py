@@ -339,10 +339,11 @@ def _is_cap(element):
         return False
     if not category or "Fitting" not in category:
         return False
-    # A gas fixture carries GAS_LOAD_MBH (pipe_graph.carries_gas_load, the
-    # one rule since 2026-12-02); a water fixture IS_WATER_FIXTURE.
-    import pipe_graph
-    if pipe_graph.carries_gas_load(element):
+    # A one connector element carrying GAS_LOAD_MBH, blank or not, is a gas
+    # fixture (pipe_graph.has_gas_load_param, the rule since 2026-12-02); a
+    # water fixture carries IS_WATER_FIXTURE.
+    if revit_helpers.has_instance_or_type_parameter(
+            element, shared_params.PARAM_GAS_LOAD_MBH):
         return False
     if revit_helpers.get_parameter_value(
             element, shared_params.PARAM_IS_WATER_FIXTURE):
