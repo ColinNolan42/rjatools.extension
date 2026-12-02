@@ -8,7 +8,7 @@ string; its *_md twin returns the plain markdown the button prints when
 print_html fails (console_report.emit). Tested in lib/_test_gas_console.py.
 
 This file holds the One-Line sections (rebuild step 5, 2026-11-18) and, below
-them, the Size Gas sections (2026-11-19).
+them, the Gas Sizer sections (2026-11-19).
 
 IronPython 2.7: no f-strings; numbers are cast with float() before format.
 """
@@ -93,7 +93,7 @@ def gate(res):
 def gate_md(res):
     if res["ok"]:
         return "**System Check:** " + (res.get("ok_md") or
-                                       "complete system, sized to Size Gas.")
+                                       "complete system, sized to Gas Sizer.")
     lines = ["**{0}. {1}.**".format(res["headline"], _gate_not_done(res))]
     lines.append(cr.markdown_table(
         ["Check", "Element", "Reason"],
@@ -109,14 +109,14 @@ _CODE_TEXT = {
     "bad_load": "Load not readable, data error",
     "no_name": "No FIXTURE_NAME",
     "nested_prv": "Nested PRV",
-    "sizing_error": "Size Gas error", "unsized": "Not sized",
+    "sizing_error": "Gas Sizer error", "unsized": "Not sized",
     "size_unreadable": "Size not in table", "size_mismatch": "Size differs",
     # One-Line gate codes added 2026-11-20 (review fixes)
     "edge_to_missing": "Pipe leads to an element not read, fix the model",
     "origin_legs": "More than one main leaves the meter, fix the model",
     "zero_load_pipe": "Pipe to 0 MBH fixtures only, data error",
     # warnings (printed as callouts, named here for completeness)
-    "existing_small": "Existing pipe smaller than Size Gas requires",
+    "existing_small": "Existing pipe smaller than Gas Sizer requires",
     "existing_unreadable": "Existing pipe size not readable",
     "model_read": "Model read", "existing_pipe": "Existing pipe entered",
     "non_gas": "Not a gas system",
@@ -258,22 +258,22 @@ def length_check(sch, snap):
         float(snap.get("tee_equiv_ft") or shared_params.TEE_EQUIV_LENGTH_FT))
     zones = zone_run_rows(snap)
     if not zones:
-        out += cr.note("Longest run (Size Gas): {0} ft. {1}".format(
+        out += cr.note("Longest run (Gas Sizer): {0} ft. {1}".format(
             _ft(snap.get("longest_run_ft")), equiv))
         return out
-    # zoned at a mid stream PRV (Colin, 2026-11-20): Size Gas read each
+    # zoned at a mid stream PRV (Colin, 2026-11-20): Gas Sizer read each
     # table at its own system's run; the Total above is the whole system
     out += cr.table(["System", "Table", "Longest run ft", "Table row ft"],
                     zones, align=["l", "l", "r", "r"])
     out += cr.note("Longest run, whole system (notes TOTAL DEVELOPED "
-                   "LENGTH): {0} ft. Size Gas sized each system at its own "
+                   "LENGTH): {0} ft. Gas Sizer sized each system at its own "
                    "run above. {1}".format(_ft(snap.get("longest_run_ft")),
                                            equiv))
     return out
 
 
 def zone_run_rows(snap):
-    """[[system, table, run ft, row ft]] from Size Gas's zones when the
+    """[[system, table, run ft, row ft]] from Gas Sizer's zones when the
     system is split at a mid stream PRV, else []."""
     zones = (snap.get("sizing") or {}).get("zones") or []
     if len(zones) < 2:
@@ -306,7 +306,7 @@ def developed_breakdown(bd):
                        float(shared_params.TEE_EQUIV_LENGTH_FT),
                        gas_labels.feet(bd.get("run_ft") or 0.0)))
     if bd.get("mismatch"):
-        out += cr.callout("The rows add up to a different run than Size Gas "
+        out += cr.callout("The rows add up to a different run than Gas Sizer "
                           "reports ({0} ft). Check the longest run.".format(
                               _ft(bd.get("run_ft"))), "warn")
     return out
@@ -375,7 +375,7 @@ def layout_diagnostic(sch, lay):
 
 
 # ===========================================================================
-# Size Gas sections (2026-11-19)
+# Gas Sizer sections (2026-11-19)
 # ===========================================================================
 
 W_SIZES = [11, 27, 9, 9, 8, 12, 10, 14]
@@ -385,6 +385,12 @@ W_FAIL = [14, 36, 50]
 
 def _f1(v):
     return "{0:.1f}".format(float(v or 0.0))
+
+
+def _f2(v):
+    """Two decimals: the longest run as the trunk table prints it, so
+    229.49 never reads 229.5 here and 229.4 in the breakdown."""
+    return "{0:.2f}".format(float(v or 0.0))
 
 
 def _f0(v):
@@ -430,12 +436,12 @@ def sizegas_input_rows(info):
 
 
 def sizegas_inputs(info):
-    return (cr.section("Size Gas", "IFGC Longest Run Method, inputs") +
+    return (cr.section("Gas Sizer", "IFGC Longest Run Method, inputs") +
             cr.keyvalue(sizegas_input_rows(info)))
 
 
 def sizegas_inputs_md(info):
-    return "**Size Gas, IFGC Longest Run Method**\n\n" + _md_lines(
+    return "**Gas Sizer, IFGC Longest Run Method**\n\n" + _md_lines(
         sizegas_input_rows(info))
 
 
@@ -502,7 +508,7 @@ def _zone_heat(result, z):
 def _basis_rows(result, total_mbh, n_fixtures, units):
     rows = [("Table", result["table_id"]),
             ("Table row", "{0} ft  (longest run {1} ft rounded up)".format(
-                result["table_length_used_ft"], _f1(result["longest_run_ft"]))),
+                result["table_length_used_ft"], _f2(result["longest_run_ft"]))),
             ("Pipe material", result["pipe_material"]),
             ("Inlet pressure", "{0} psi".format(result["inlet_pressure_psi"]))]
     if result.get("downstream_table_id"):
@@ -513,7 +519,7 @@ def _basis_rows(result, total_mbh, n_fixtures, units):
             rows.append(("  " + z["label"],
                          "Table {0}, longest run {1} ft (row {2} ft), "
                          "farthest {3}, heat content {4}".format(
-                             z["table_id"], _f1(z["run_ft"]), z["row_ft"],
+                             z["table_id"], _f2(z["run_ft"]), z["row_ft"],
                              z.get("farthest_name") or "-",
                              "not used (MBH table)" if heat is None
                              else "{0} BTU/CF".format(_f0(heat)))))
@@ -586,13 +592,49 @@ def prv_table_md(rows):
 
 # -- sizing tables ----------------------------------------------------------
 
+def size_text(size):
+    """A size name with its inch mark after the number: 3/4" K&L, 1-1/2",
+    and a name that does not start with a number (EHD-23) as is."""
+    if not size:
+        return "-"
+    size = str(size)
+    if not size[0].isdigit():
+        return size
+    parts = size.split(" ", 1)
+    if len(parts) == 2:
+        return '{0}" {1}'.format(parts[0], parts[1])
+    return '{0}"'.format(size)
+
+
+def _grouped_notes(rows):
+    """[(note, [pipe ids])] in first seen order: one line per note, so 25
+    pipes upsized to the firm minimum read as one line, not 25."""
+    order = []
+    ids = {}
+    for r in rows:
+        note = r.get("note")
+        if not note:
+            continue
+        if note not in ids:
+            ids[note] = []
+            order.append(note)
+        ids[note].append(str(r["pipe_id"]))
+    return [(n, ids[n]) for n in order]
+
+
+def _note_line(note, pids):
+    if len(pids) == 1:
+        return "{0}: {1}".format(pids[0], note)
+    return "{0} pipes {1}: {2}".format(len(pids), note, ", ".join(pids))
+
+
 def _size_cells(r):
     cfh = "-" if r.get("cfh") is None else _f1(r["cfh"])
     cap = "-" if r.get("capacity") is None else _f0(r["capacity"])
     length = "-" if r.get("length_ft") is None else _f1(r["length_ft"])
     size = r.get("size")
     return [str(r["pipe_id"]), r.get("serves") or "", _f1(r["mbh"]), cfh,
-            '{0}"'.format(size) if size else "-", cap, length, r["status"]]
+            size_text(size), cap, length, r["status"]]
 
 
 def _zone_groups(rows, result):
@@ -611,7 +653,7 @@ def _zone_groups(rows, result):
 def _zone_line(z):
     return ("{0}: Table {1}, longest run (developed length) {2} ft, table "
             "row {3} ft, farthest {4}".format(
-                z["label"], z["table_id"], _f1(z["run_ft"]), z["row_ft"],
+                z["label"], z["table_id"], _f2(z["run_ft"]), z["row_ft"],
                 z.get("farthest_name") or "-"))
 
 
@@ -629,9 +671,8 @@ def sizing_tables(rows, result):
         out += cr.table(_size_headers(units), [_size_cells(r) for r in zr],
                         align=["l", "l", "r", "r", "r", "r", "r", "l"],
                         status_col=7, widths=W_SIZES)
-        for r in zr:
-            if r.get("note"):
-                out += cr.note("{0}: {1}".format(r["pipe_id"], r["note"]))
+        for note, pids in _grouped_notes(zr):
+            out += cr.note(_note_line(note, pids))
     return out
 
 
@@ -642,9 +683,8 @@ def sizing_tables_md(rows, result):
         lines.append(_zone_line(z))
         lines.append(cr.markdown_table(_size_headers(units),
                                        [_size_cells(r) for r in zr]))
-        for r in zr:
-            if r.get("note"):
-                lines.append("{0}: {1}".format(r["pipe_id"], r["note"]))
+        for note, pids in _grouped_notes(zr):
+            lines.append(_note_line(note, pids))
     return "\n\n".join(lines)
 
 
@@ -720,7 +760,7 @@ def build_warning_groups(existing=(), prv=(), table_limit=(), no_load=(),
         groups.append({
             "title": "Data errors",
             "text": "{0} gas fixture(s) have no load, an unreadable load "
-                    "or no name. Fix each one on plan and run Size Gas "
+                    "or no name. Fix each one on plan and run Gas Sizer "
                     "again.".format(len(data_errors)),
             "headers": ["Element ID", "Fixture", "Problem"],
             "rows": [[str(d.get("element_id")), d.get("name") or "UNNAMED",
@@ -745,7 +785,7 @@ def build_warning_groups(existing=(), prv=(), table_limit=(), no_load=(),
                     "error: the fixture does not set the developed length "
                     "and a pipe that leads only to 0 MBH fixtures is left "
                     "unsized (status DATA ERROR). Enter the load and run "
-                    "Size Gas again.".format(len(no_load), n_fixtures),
+                    "Gas Sizer again.".format(len(no_load), n_fixtures),
             "headers": ["Element ID", "Fixture"],
             "rows": [[str(i), n or "UNNAMED"] for n, i in no_load]})
     if unnamed:
@@ -868,7 +908,7 @@ def _data_error_rows(data_errors):
 
 
 def data_errors_section(data_errors=(), unsized_zero_load=(), tapped=()):
-    """The Size Gas data errors section, for the script in place of its own
+    """The Gas Sizer data errors section, for the script in place of its own
     _graph_notices callouts.
 
     data_errors: graph.data_errors dicts (element_id, name, kind, message).
@@ -883,7 +923,7 @@ def data_errors_section(data_errors=(), unsized_zero_load=(), tapped=()):
             len(data_errors)))
         out += cr.callout(
             "{0} gas fixture(s) have no load, an unreadable load or no "
-            "name. Fix each one on plan and run Size Gas again.".format(
+            "name. Fix each one on plan and run Gas Sizer again.".format(
                 len(data_errors)), "error")
         out += cr.table(["Element ID", "Fixture", "Problem"],
                         _data_error_rows(data_errors),
@@ -944,7 +984,7 @@ def write_results(info):
     if fit.get("transitions") or fit.get("transitions_removed"):
         out += cr.note(
             "Transitions take their two sizes from their pipes. Revit "
-            "updates or removes them when the pipes change, so Size Gas "
+            "updates or removes them when the pipes change, so Gas Sizer "
             "leaves them alone.")
     fails = info.get("failures") or []
     if fails:
@@ -1065,14 +1105,14 @@ def _summary_rows(info, rolled_back=None):
     if info.get("downstream"):
         for z in info.get("zones") or []:
             text = "Table {0}, run {1} ft (row {2} ft)".format(
-                z["table_id"], _f1(z["run_ft"]), z["row_ft"])
+                z["table_id"], _f2(z["run_ft"]), z["row_ft"])
             if "heat_content_btu_per_cf" in z:
                 heat = z["heat_content_btu_per_cf"]
                 text += (", heat content not used (MBH table)" if heat is None
                          else ", {0} BTU/CF".format(_f0(heat)))
             rows.append((z["label"], text))
     else:
-        rows.append(("Longest run", "{0} ft".format(_f1(info["longest_run"]))))
+        rows.append(("Longest run", "{0} ft".format(_f2(info["longest_run"]))))
         rows.append(("Table row used", "{0} ft".format(info["table_row"])))
     return rows
 

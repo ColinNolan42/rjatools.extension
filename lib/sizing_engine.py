@@ -1228,7 +1228,7 @@ def format_sizing_output(sizing_result, graph):
 
     lines.append("=== SIZING RESULTS ===")
     lines.append("Table:         {}".format(sizing_result["table_id"]))
-    lines.append("Table row:     {} ft  (longest run {:.1f} ft rounded up)".format(
+    lines.append("Table row:     {} ft  (longest run {:.2f} ft rounded up)".format(
         sizing_result["table_length_used_ft"],
         sizing_result["longest_run_ft"]))
     lines.append("Pipe material: {}".format(sizing_result["pipe_material"]))
@@ -1238,7 +1238,7 @@ def format_sizing_output(sizing_result, graph):
             sizing_result["downstream_table_id"]))
         for z in sizing_result.get("zones", []):
             lines.append(
-                "  {}: Table {}, longest run {:.1f} ft (row {} ft), "
+                "  {}: Table {}, longest run {:.2f} ft (row {} ft), "
                 "farthest {}".format(
                     z["label"], z["table_id"], z["run_ft"], z["row_ft"],
                     z["farthest_name"] or "-"))

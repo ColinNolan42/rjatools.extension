@@ -530,7 +530,7 @@ def zero_load_stop_message(graph):
     return ("The total connected load is 0 MBH ({} gas fixture(s), every "
             "GAS_LOAD_MBH is 0 or blank), so there is nothing to size.\n\n"
             "Nothing was changed. Enter GAS_LOAD_MBH on the appliances and "
-            "run Diagnose before Size Gas.".format(len(gas_fixtures(graph))))
+            "run Diagnose before Gas Sizer.".format(len(gas_fixtures(graph))))
 
 
 def midstream_prv_stop_message(graph, mid_stream_prv):

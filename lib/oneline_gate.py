@@ -3,10 +3,10 @@
 oneline_gate.py
 
 One-Line rebuild step 2b (Colin, 2026-11-18): One-Line runs only after
-Size Gas, on a complete system whose drawn sizes equal what Size Gas
+Gas Sizer, on a complete system whose drawn sizes equal what Gas Sizer
 requires. check(snap) returns every reason the diagram shall not be drawn;
-the button stops with "Run Size Gas first" (only sizing reasons) or "Fix
-the piping model, then run Size Gas again" (any model reason) and lists
+the button stops with "Run Gas Sizer first" (only sizing reasons) or "Fix
+the piping model, then run Gas Sizer again" (any model reason) and lists
 them, model reasons first.
 
     res = check(snap)
@@ -23,13 +23,13 @@ import gas_labels
 import sizing_engine
 
 
-RUN_SIZE_GAS = "Run Size Gas first"
+RUN_SIZE_GAS = "Run Gas Sizer first"
 # G3 2026-11-19: an open stub, a 0 MBH fixture or a missing name is not
-# fixed by running Size Gas again; the headline says to fix the model.
-FIX_MODEL = "Fix the piping model, then run Size Gas again"
-# reasons Size Gas itself clears; every other code is a model problem
+# fixed by running Gas Sizer again; the headline says to fix the model.
+FIX_MODEL = "Fix the piping model, then run Gas Sizer again"
+# reasons Gas Sizer itself clears; every other code is a model problem
 SIZING_CODES = ("sizing_error", "unsized", "size_unreadable", "size_mismatch")
-# a drawn pipe matches Size Gas when its diameter is within this of the
+# a drawn pipe matches Gas Sizer when its diameter is within this of the
 # required size's diameter (Colin, 2026-11-20). Names are not compared: the
 # CSST pairs EHD-23 / EHD-25 and the like share one diameter, so a pipe Size
 # Gas sized EHD-25 reads back as EHD-23. Half the smallest step between two
@@ -66,9 +66,9 @@ WORDING = {
     TOOL_ONE_LINE: {
         "fix": FIX_MODEL, "run": RUN_SIZE_GAS,
         "not_done": "The One-Line was not drawn",
-        "ok": "Complete system, every pipe at its Size Gas size. Drawing "
+        "ok": "Complete system, every pipe at its Gas Sizer size. Drawing "
               "the One-Line.",
-        "ok_md": "complete system, sized to Size Gas."},
+        "ok_md": "complete system, sized to Gas Sizer."},
     TOOL_GAS_SIZER: {
         "fix": GAS_SIZER_FIX, "run": GAS_SIZER_FIX,
         "not_done": "Nothing was sized or drawn",
@@ -107,7 +107,7 @@ def _as_int(value):
 
 
 def required_inches(size_name):
-    """Diameter Size Gas writes for a required size name, or None."""
+    """Diameter Gas Sizer writes for a required size name, or None."""
     if size_name is None:
         return None
     return sizing_engine.NOMINAL_TO_INCHES.get(size_name)
@@ -242,10 +242,10 @@ def check(snap, tool=None):
     # One-Line (Colin, 2026-11-20, review n15). The warning text is the
     # button's prv_notes, printed with the other warnings after drawing.
 
-    # --- sizes match Size Gas ----------------------------------------------
+    # --- sizes match Gas Sizer ----------------------------------------------
     if snap.get("sizing_error"):
         _err(errors, "sizing_error", origin,
-             "Size Gas could not size this system: {0}".format(
+             "Gas Sizer could not size this system: {0}".format(
                  snap["sizing_error"]))
     else:
         zero_pipes = dict((z.get("pipe_id"), z.get("fixture_ids") or [])
@@ -255,21 +255,21 @@ def check(snap, tool=None):
             need = e.get("required_size")
             if is_existing_edge(e):
                 # existing pipe is drawn at its modeled size, never refused;
-                # Size Gas only audits it (Colin, 2026-11-20, n18)
+                # Gas Sizer only audits it (Colin, 2026-11-20, n18)
                 _existing_size_warning(warnings, e)
                 continue
             if need is not None and diameter_matches(e):
                 continue
             if need is None and e["id"] in zero_pipes:
                 _err(errors, "zero_load_pipe", e["id"],
-                     "Pipe {0} leads only to 0 MBH fixture(s) ({1}); Size Gas "
+                     "Pipe {0} leads only to 0 MBH fixture(s) ({1}); Gas Sizer "
                      "leaves it unsized. Enter each fixture's "
                      "GAS_LOAD_MBH.".format(e["id"], ", ".join(
                          str(i) for i in zero_pipes[e["id"]]) or "?"))
                 continue
             if need is None:
                 _err(errors, "unsized", e["id"],
-                     "Pipe {0} has no required size from Size Gas.".format(
+                     "Pipe {0} has no required size from Gas Sizer.".format(
                          e["id"]))
             elif drawn is None:
                 _err(errors, "size_unreadable", e["id"],
@@ -279,7 +279,7 @@ def check(snap, tool=None):
                                             e.get("table_id"), need))
             elif drawn != need:
                 _err(errors, "size_mismatch", e["id"],
-                     "Pipe {0} is {1}, Size Gas requires {2}.".format(
+                     "Pipe {0} is {1}, Gas Sizer requires {2}.".format(
                          e["id"], drawn, need))
 
     # --- warnings ----------------------------------------------------------
@@ -317,7 +317,7 @@ def _existing_size_warning(warnings, e):
     elif need_in is not None and             float(drawn_in) < float(need_in) - DIAMETER_TOL_IN:
         warnings.append({"code": "existing_small", "id": e["id"],
                          "text": "Existing pipe {0} is {1}, smaller than the "
-                                 "{2} Size Gas requires. Drawn at its modeled "
+                                 "{2} Gas Sizer requires. Drawn at its modeled "
                                  "size.".format(e["id"],
                                                 e.get("size") or "{0:.3f} in.".format(float(drawn_in)),
                                                 e.get("required_size"))})

@@ -365,10 +365,10 @@ def resolve_start(doc, element, settings):
     """
     out = {"kind": START_METER, "upstream": None, "existing": None,
            "check": None, "existing_text": None,
-           "stop": None, "title": "Size Gas - Invalid Selection"}
+           "stop": None, "title": "Gas Sizer - Invalid Selection"}
     if element is None:
         out["stop"] = "Could not retrieve selected element."
-        out["title"] = "Size Gas - Selection Error"
+        out["title"] = "Gas Sizer - Selection Error"
         return out
 
     connect_existing = _connect_existing(settings)
@@ -414,7 +414,7 @@ def _graph_notices(graph, result):
     for z in result.get("unsized_zero_load") or []:
         lines.append((
             "Pipe {} leads only to 0 MBH fixture(s) {} and was NOT sized or "
-            "written. Fix the fixture load and run Size Gas again.".format(
+            "written. Fix the fixture load and run Gas Sizer again.".format(
                 z["pipe_id"], ", ".join(str(i) for i in z["fixture_ids"])),
             "error"))
     return lines
@@ -587,7 +587,8 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     if mid_stream_prv and graph.nested_prv_ids:
         return _alert(
             "Mid-stream PRV(s) {} sit downstream of another mid-stream "
-            "PRV.\n\nOnly a single step down is supported.".format(
+            "PRV.\n\nOnly a single step down is supported. Nothing was "
+            "sized or drawn.".format(
                 ", ".join(str(i) for i in graph.nested_prv_ids)),
             tool_title + " - Nested PRVs")
 
@@ -831,7 +832,7 @@ def _existing_warning(existing_check):
 # dialog, the Commit status is checked, n=4).
 # ---------------------------------------------------------------------------
 
-GROUP_NAME = "RJA Tools - Size Gas"
+GROUP_NAME = "RJA Tools - Gas Sizer"
 
 
 def _run_group(run_step, doc, fn):

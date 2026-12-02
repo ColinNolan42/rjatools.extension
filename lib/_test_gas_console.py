@@ -164,10 +164,10 @@ class Sections(unittest.TestCase):
         self.assertEqual(rows[0], ["Check", "Element", "Reason"])
         self.assertEqual(len(rows), 1 + 32)
         self.assertEqual(rows[1][0], "Size differs")
-        self.assertIn("Run Size Gas first", "".join(p.text))
+        self.assertIn("Run Gas Sizer first", "".join(p.text))
         self.assertIn(cr.CALLOUT_STYLES["error"][1], gc.gate(res))
         md = gc.gate_md(res)
-        self.assertIn("Run Size Gas first", md)
+        self.assertIn("Run Gas Sizer first", md)
         self.assertEqual(md.count("Size differs"), 32)
 
     def test_gate_warning_callout(self):
@@ -275,7 +275,7 @@ class Sections(unittest.TestCase):
                                     "run_ft": 124.26, "row_ft": 125.0}]
         self.assertEqual(gc.zone_run_rows(snap), [])
         p, _rows = _cells(gc.length_check(SCH, snap))
-        self.assertIn("Longest run (Size Gas): 124.26 ft", "".join(p.text))
+        self.assertIn("Longest run (Gas Sizer): 124.26 ft", "".join(p.text))
 
     def test_n37_length_check_lists_the_existing_run(self):
         sch = copy.deepcopy(SCH)
@@ -387,7 +387,7 @@ class SizeGasSections(unittest.TestCase):
         p, _r = _cells(gc.sizing_basis(res, 1694.0, 12, "CFH"))
         self.assertEqual(p.errors, [])
         text = "".join(p.text)
-        self.assertIn("125 ft  (longest run 117.0 ft rounded up)", text)
+        self.assertIn("125 ft  (longest run 117.00 ft rounded up)", text)
         self.assertIn("840 BTU/CF", text)
         self.assertIn("1694.0 MBH, 12 fixtures", text)
         self.assertIn("0.7 psi", text)
@@ -442,7 +442,7 @@ class SizeGasSections(unittest.TestCase):
         self.assertEqual(cells[4][7], "MIN SIZE")
         text = "".join(p.text)
         self.assertIn("3618019: zero demand - minimum size assigned", text)
-        self.assertIn("longest run (developed length) 117.0 ft", text)
+        self.assertIn("longest run (developed length) 117.00 ft", text)
         self.assertIn("table row 125 ft", text)
         # OK is green, MIN SIZE yellow.
         self.assertIn("background:" + cr.STATUS_COLORS["GREEN"], html)
@@ -615,7 +615,7 @@ class SizeGasSections(unittest.TestCase):
         self.assertEqual(d["Transitions left to Revit"], "11")
         self.assertEqual(d["Fitting failures"], "0")
         self.assertEqual(d["Pipe failures"], "0")
-        self.assertEqual(d["Longest run"], "117.0 ft")
+        self.assertEqual(d["Longest run"], "117.00 ft")
         self.assertEqual(d["Table row used"], "125 ft")
         self.assertEqual(d["API approach used"], "RBS_PIPE_DIAMETER_PARAM")
         self.assertIn(cr.CALLOUT_STYLES["ok"][1], html)
@@ -817,6 +817,23 @@ class SizeGasReviewItems(unittest.TestCase):
         self.assertNotIn("prv_no_table", gc._CODE_TEXT)
         for c in codes:
             self.assertNotEqual(gc._code_text(c), c)
+
+
+class ConsoleCleanup(unittest.TestCase):
+    """G1 to G5C live test notes (Colin, 2026-12-02)."""
+
+    def test_size_text_puts_the_inch_mark_after_the_number(self):
+        self.assertEqual([gc.size_text(x) for x in
+                          ("3/4 K&L", "1-1/2", "EHD-23", "1 CTS", None)],
+                         ['3/4" K&L', '1-1/2"', "EHD-23", '1" CTS', "-"])
+
+    def test_firm_minimum_notes_are_one_line(self):
+        rows = [{"pipe_id": i, "note": 'upsized to 3/4" firm minimum'}
+                for i in (1, 2, 3)] + [{"pipe_id": 9, "note": "zero demand"}]
+        self.assertEqual([gc._note_line(n, p) for n, p in
+                          gc._grouped_notes(rows)],
+                         ['3 pipes upsized to 3/4" firm minimum: 1, 2, 3',
+                          "9: zero demand"])
 
 
 if __name__ == "__main__":

@@ -66,7 +66,7 @@ class Gate(unittest.TestCase):
         self.assertEqual(_codes(res), ["size_mismatch"])
         self.assertEqual(len(res["errors"]), 32)
         lines = gate.summary_lines(res, limit=3)
-        self.assertTrue(lines[0].startswith("Run Size Gas first"))
+        self.assertTrue(lines[0].startswith("Run Gas Sizer first"))
         self.assertIn("29 more", lines[-1])
 
     def test_model_problem_headline_and_order(self):
@@ -120,7 +120,7 @@ class Gate(unittest.TestCase):
 
     def test_unsized_zero_load_pipe_is_a_data_error(self):
         # Size Gas leaves a pipe to only 0 MBH fixtures unsized (2026-11-20):
-        # the gate says fix the model, not "Run Size Gas first"
+        # the gate says fix the model, not "Run Gas Sizer first"
         self.s["edges"][FRY1_DROP]["required_size"] = None
         self.s["unsized_zero_load"] = [{"pipe_id": int(FRY1_DROP),
                                         "fixture_ids": [77]}]

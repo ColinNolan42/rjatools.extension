@@ -148,10 +148,10 @@ class TestGasSizerFlow(FlowBase):
         self.assertEqual(len(self.calls["draw"]), 1)
         # the group was started and not yet closed when the diagram drew
         self.assertEqual(self.calls["draw"][0],
-                         [("start", "RJA Tools - Size Gas"),
+                         [("start", "RJA Tools - Gas Sizer"),
                           ("start", "RJA Tools - Gas One-Line Diagram")])
         self.assertEqual(R._Group.log[-1],
-                         ("assimilate", "RJA Tools - Size Gas"))
+                         ("assimilate", "RJA Tools - Gas Sizer"))
         self.assertEqual(out["view"], "VIEW")
         self.assertEqual(out["view_name"], "Gas Piping One-Line - test")
         self.assertEqual(self.calls["report"], [[]])
@@ -171,7 +171,7 @@ class TestGasSizerFlow(FlowBase):
                          "is_tie_in": False})
         self.assertEqual(self.calls["draw"], [])
         self.assertEqual(R._Group.log[-1],
-                         ("rollback", "RJA Tools - Size Gas"))
+                         ("rollback", "RJA Tools - Gas Sizer"))
         self.assertIsNone(out["view"])
 
     def test_failed_drawing_keeps_the_sizes(self):
@@ -179,7 +179,7 @@ class TestGasSizerFlow(FlowBase):
         out = self._run({"draw": True, "breakdown": False,
                          "is_tie_in": False})
         self.assertEqual(R._Group.log[-1],
-                         ("assimilate", "RJA Tools - Size Gas"))
+                         ("assimilate", "RJA Tools - Gas Sizer"))
         # only the drawing's own group is rolled back; the sizes stay
         self.assertIn(("rollback", "RJA Tools - Gas One-Line Diagram"),
                       R._Group.log)

@@ -353,8 +353,8 @@ class T02WriteStepsCheckCommit(unittest.TestCase):
         self.assertEqual(out["pipes_sized"], 2)
         self.assertEqual(out["stubs_sized"], 2)
         self.assertEqual(out["rolled_back"], [])
-        self.assertEqual(_Group.log, [("start", "RJA Tools - Size Gas"),
-                                      ("assimilate", "RJA Tools - Size Gas")])
+        self.assertEqual(_Group.log, [("start", "RJA Tools - Gas Sizer"),
+                                      ("assimilate", "RJA Tools - Gas Sizer")])
         self.assertIn("RJA Tools - Gas fitting 2", _Tx.made)
         self.assertIn("RJA Tools - Gas stub pipe 103", _Tx.made)
 
@@ -362,7 +362,7 @@ class T02WriteStepsCheckCommit(unittest.TestCase):
         # Colin, 2026-12-02: a pipe Revit rolls back undoes everything
         _Tx.statuses = {"Gas pipe 102": _TxStatus.RolledBack}
         out, con = self._all()
-        self.assertEqual(_Group.log[-1], ("rollback", "RJA Tools - Size Gas"))
+        self.assertEqual(_Group.log[-1], ("rollback", "RJA Tools - Gas Sizer"))
         self.assertEqual(out["pipes_sized"], 0)
         self.assertEqual(out["stubs_sized"], 0)
         self.assertEqual(out["fittings"]["resized"], 0)
@@ -378,7 +378,7 @@ class T02WriteStepsCheckCommit(unittest.TestCase):
         _Tx.statuses = {"Gas fitting 2": _TxStatus.RolledBack}
         out, con = self._all()
         self.assertEqual(_Group.log[-1],
-                         ("assimilate", "RJA Tools - Size Gas"))
+                         ("assimilate", "RJA Tools - Gas Sizer"))
         fit = out["fittings"]
         self.assertEqual(fit["resized"], 1)          # fitting 3 kept
         self.assertEqual([r["id"] for r in fit["failure_rows"]], [2])

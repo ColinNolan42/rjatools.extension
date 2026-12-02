@@ -318,6 +318,22 @@ def _snap(nodes, edges, children=None, path=None, run=0.0):
 
 class Synthetic(unittest.TestCase):
 
+    def test_breakdown_names_the_mid_stream_prv(self):
+        # G4 / G5C 2026-12-02: the break at a mid stream PRV read REDUCER
+        def run(kw):
+            s = _snap([(1, "meter", [0, 0, 0]), (2, "fitting", [10, 0, 0], kw),
+                       (3, "fixture", [20, 0, 0],
+                        {"name": "RTU-1", "load_mbh": 100.0})],
+                      [(10, 1, 2, 9.8, "2", 100.0),
+                       (11, 2, 3, 9.7, "1-1/2", 100.0)],
+                      path=[1, 10, 2, 11, 3], run=19.5)
+            b = S.developed_breakdown(S.build(s), longest_run_ft=19.5)
+            return [x["item"] for x in b["segments"]]
+        self.assertEqual(run({"is_prv": True, "is_midstream_prv": True}),
+                         ['METER TO PRV, 2"G', 'PRV TO RTU-1, 1-1/2"G'])
+        self.assertEqual(run({"is_transition": True}),
+                         ['METER TO REDUCER, 2"G', 'REDUCER TO RTU-1, 1-1/2"G'])
+
     def test_size_change_mid_run_splits(self):
         # meter 1 -> coupling 2 -> fixture 3; pipe 2" then 1-1/2"
         s = _snap([(1, "meter", [0, 0, 0]),

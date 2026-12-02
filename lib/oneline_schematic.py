@@ -700,16 +700,25 @@ def developed_breakdown(sch, longest_run_ft=None, elbow_ft=None,
 
     # a name per trunk end node; repeats are numbered (TEE 1, TEE 2)
     kinds = []
-    for s in trunk:
+    for i, s in enumerate(trunk):
         nm = names.get(s["end_node"])
-        kinds.append(nm if nm else "REDUCER")
+        if not nm:
+            # a break that is not a tee or an outlet: the mid stream PRV
+            # when it sits at this break (end of this Segment or start of
+            # the next), else a size change (G4, G5C 2026-12-02)
+            nxt = trunk[i + 1] if i + 1 < len(trunk) else None
+            near = list(s.get("valves") or [])[-1:] + (
+                list(nxt.get("valves") or [])[:1] if nxt else [])
+            nm = ("PRV" if any(v.get("kind") == "prv" and v.get("midstream")
+                               for v in near) else "REDUCER")
+        kinds.append(nm)
     totals = {}
     for k in kinds:
         totals[k] = totals.get(k, 0) + 1
     seen = {}
     labels = []
     for k in kinds:
-        if k in ("TEE", "REDUCER") and totals[k] > 1:
+        if k in ("TEE", "REDUCER", "PRV") and totals[k] > 1:
             seen[k] = seen.get(k, 0) + 1
             labels.append("{0} {1}".format(k, seen[k]))
         else:
