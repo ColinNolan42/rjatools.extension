@@ -143,6 +143,9 @@ class NetworkGraph(object):
         self.non_gas_skipped    = []    # (element_id, classification) of each
                                         # pipe or element on a system that is
                                         # not gas, where the walk stopped (F1)
+        self.non_gas_from       = {}    # element_id -> the gas side element
+                                        # the walk reached it from (None when
+                                        # not known)
         self.data_errors        = []    # dicts {"element_id", "name", "kind",
                                         # "message"}: a gas fixture whose
                                         # GAS_LOAD_MBH is 0, unreadable or
@@ -321,12 +324,15 @@ def not_gas_system_name(name):
                             for w in shared_params.GAS_SYSTEM_TYPE_WORDS)))
 
 
-def _record_non_gas(graph, element_id, classification):
+def _record_non_gas(graph, element_id, classification, from_id=None):
     """Note where the walk stopped at a system that is not gas (F1), once
-    per element."""
+    per element, and the gas side element it was reached from."""
     if any(eid == element_id for eid, _ in graph.non_gas_skipped):
         return
     graph.non_gas_skipped.append((element_id, classification))
+    from_map = getattr(graph, "non_gas_from", None)
+    if from_map is not None:
+        from_map[element_id] = from_id
 
 
 def parse_load_mbh(raw):
@@ -823,7 +829,7 @@ def _process_pipe(graph, doc, pipe, parent_node_id, visited, queue):
             graph.log(
                 "SKIP: pipe {} is {}, not gas. Not sized, not "
                 "followed.".format(pipe_id, not_gas))
-            _record_non_gas(graph, pipe_id, not_gas)
+            _record_non_gas(graph, pipe_id, not_gas, parent_node_id)
             return
 
     # OtherPipe is not proof of gas: compressed air, condensate and fuel oil
@@ -838,7 +844,7 @@ def _process_pipe(graph, doc, pipe, parent_node_id, visited, queue):
         graph.log(
             "SKIP: pipe {} is on System Type '{}', not gas. Not sized, not "
             "followed.".format(pipe_id, system_name))
-        _record_non_gas(graph, pipe_id, system_name)
+        _record_non_gas(graph, pipe_id, system_name, parent_node_id)
         return
 
     # Every connected connector that does not lead back to the parent goes
@@ -1043,7 +1049,7 @@ def _process_family_instance(graph, doc, element, parent_node_id, visited, queue
                     "SKIP: element {} connector {} is {}, not gas. Element "
                     "{} not followed.".format(
                         eid, c.get("connector_index"), not_gas, next_id))
-                _record_non_gas(graph, next_id, not_gas)
+                _record_non_gas(graph, next_id, not_gas, eid)
                 continue
             if next_id not in visited:
                 next_element = _get_element(doc, next_id)

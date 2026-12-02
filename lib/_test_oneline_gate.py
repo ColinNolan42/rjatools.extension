@@ -160,6 +160,24 @@ class Gate(unittest.TestCase):
         self.s["edges"][FRY1_DROP]["to"] = None
         self.assertIn("open_pipe", _codes(gate.check(self.s)))
 
+    # --- G7 S19 (Colin, 2026-12-02): one line per open end ---
+    def test_open_end_listed_once(self):
+        self.s["edges"][FRY1_DROP]["to"] = None
+        pid = self.s["edges"][FRY1_DROP]["id"]
+        self.s["disconnected"] = [pid]
+        self.s["edges"][FRY1_DROP]["required_size"] = None
+        codes = _codes(gate.check(self.s))
+        self.assertIn("open_pipe", codes)
+        self.assertNotIn("disconnected", codes)
+        self.assertNotIn("unsized", codes)
+
+    def test_other_disconnected_still_listed(self):
+        self.s["edges"][FRY1_DROP]["to"] = None
+        self.s["disconnected"] = [123]
+        codes = _codes(gate.check(self.s))
+        self.assertIn("open_pipe", codes)
+        self.assertIn("disconnected", codes)
+
     def test_open_fitting(self):
         self.s["nodes"][TEE]["connectors"][0]["to"] = None
         self.assertEqual(_codes(gate.check(self.s)), ["open_fitting"])
@@ -261,11 +279,36 @@ class Gate(unittest.TestCase):
         self.assertIn("Levels could not be read (boom).",
                       [w["text"] for w in res["warnings"]])
 
-    def test_non_gas_is_warning_only(self):
-        self.s["non_gas_skipped"] = [[77, "Domestic Cold Water"]]
+    # --- G7 S20 (Colin, 2026-12-02): gas piping into a non gas pipe ---
+    def test_non_gas_off_piping_refuses(self):
+        self.s["non_gas_skipped"] = [[77, "DomesticColdWater"]]
+        self.s["non_gas_from"] = {"77": int(TEE)}
         res = gate.check(self.s)
-        self.assertTrue(res["ok"])
+        self.assertFalse(res["ok"])
+        self.assertEqual(_codes(res), ["non_gas"])
+        self.assertEqual(res["errors"][0]["text"],
+                         "Element 77 is on Domestic Cold Water, not gas. The "
+                         "gas piping runs into it, so everything past it is "
+                         "left out of the sizing. Put it on the gas system.")
+
+    def test_non_gas_from_unknown_refuses(self):
+        # older snapshots carry no non_gas_from
+        self.s["non_gas_skipped"] = [[77, "Domestic Cold Water"]]
+        self.assertEqual(_codes(gate.check(self.s)), ["non_gas"])
+
+    def test_non_gas_off_a_fixture_is_a_note(self):
+        self.s["non_gas_skipped"] = [[77, "Condensate"]]
+        self.s["non_gas_from"] = {"77": int(CB1)}
+        res = gate.check(self.s)
+        self.assertTrue(res["ok"], res["errors"])
         self.assertEqual(res["warnings"][0]["code"], "non_gas")
+
+    def test_system_words(self):
+        self.assertEqual(gate._system_words("DomesticColdWater"),
+                         "Domestic Cold Water")
+        self.assertEqual(gate._system_words("Condensate"), "Condensate")
+        self.assertEqual(gate._system_words("CW - Cold Water"),
+                         "CW - Cold Water")
 
 
 class EquipmentWithoutCap(unittest.TestCase):

@@ -172,7 +172,7 @@ class Sections(unittest.TestCase):
 
     def test_gate_warning_callout(self):
         s = copy.deepcopy(G3C)
-        s["non_gas_skipped"] = [[77, "Domestic Cold Water"]]
+        s["read_warnings"] = ["Levels could not be read (boom)."]
         html = gc.gate(oneline_gate.check(s))
         self.assertIn(cr.CALLOUT_STYLES["warn"][1], html)
 

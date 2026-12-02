@@ -110,6 +110,48 @@ def _err(out, code, eid, text):
     out.append({"code": code, "id": eid, "text": text})
 
 
+# An open end is the one fault behind the "could not be reached" and "not
+# sized" lines the same element also gets; only the open end is listed
+# (Colin, 2026-12-02, G7 S19).
+OPEN_END_CODES = ("open_pipe", "open_fitting")
+FOLLOW_ON_CODES = ("disconnected", "unsized")
+
+
+def _drop_follow_on(errors):
+    open_ids = set(str(e["id"]) for e in errors
+                   if e["code"] in OPEN_END_CODES)
+    return [e for e in errors
+            if not (e["code"] in FOLLOW_ON_CODES and str(e["id"]) in open_ids)]
+
+
+def _system_words(classification):
+    """DomesticColdWater -> Domestic Cold Water; a System Type name as is."""
+    text = str(classification or "a system that is not gas")
+    if " " in text:
+        return text
+    out = ""
+    for i, ch in enumerate(text):
+        if i and ch.isupper() and not text[i - 1].isupper():
+            out += " "
+        out += ch
+    return out
+
+
+def _non_gas_is_piping(nodes, from_id):
+    """True when the gas side of a non gas stop is piping (a pipe, fitting
+    or accessory), or not known. Equipment walked as a fitting (no cap) is
+    refused with the cap message; its condensate or water pipe stays a
+    note."""
+    if from_id is None:
+        return True
+    node = nodes.get(str(from_id))
+    if node is None:
+        return True
+    if node.get("is_gas_fixture"):
+        return False
+    return is_piping_part(node)
+
+
 def _as_int(value):
     """value as an int when it reads as one (snapshot ids are ints in the
     dicts and strings as JSON keys), else value itself."""
@@ -317,11 +359,25 @@ def check(snap, tool=None):
                          "text": "Existing {0} pipe is not adequate for the "
                                  "existing plus new load on table {1}.".format(
                                      ex.get("size_nominal"), ex.get("table_id"))})
+    # gas piping run into a pipe on another system: everything past it is
+    # left out of the sizing, so the run is refused (Colin, 2026-12-02, G7
+    # S20). Equipment piped with no cap keeps a note (refused by the cap
+    # check already).
+    from_map = snap.get("non_gas_from") or {}
     for item in snap.get("non_gas_skipped") or []:
-        warnings.append({"code": "non_gas", "id": item[0],
-                         "text": "Walk stopped at element {0} on a non gas "
-                                 "system ({1}).".format(item[0], item[1])})
+        if _non_gas_is_piping(nodes, from_map.get(str(item[0]))):
+            _err(errors, "non_gas", item[0],
+                 "Element {0} is on {1}, not gas. The gas piping runs into "
+                 "it, so everything past it is left out of the sizing. Put "
+                 "it on the gas system.".format(item[0],
+                                                _system_words(item[1])))
+        else:
+            warnings.append({"code": "non_gas", "id": item[0],
+                             "text": "Walk stopped at element {0} on a non "
+                                     "gas system ({1}).".format(item[0],
+                                                                item[1])})
 
+    errors = _drop_follow_on(errors)
     # model problems first: they are what the engineer fixes
     errors = ([e for e in errors if e["code"] not in SIZING_CODES]
               + [e for e in errors if e["code"] in SIZING_CODES])

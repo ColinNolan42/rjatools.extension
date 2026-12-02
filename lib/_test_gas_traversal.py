@@ -175,12 +175,15 @@ class TestWalkStaysInGasPiping(unittest.TestCase):
                             for s in g.traversal_log))
         # F1: the stop is recorded for the Size Gas warning
         self.assertEqual(g.non_gas_skipped, [(20, "DomesticColdWater")])
+        # G7 S20: reached from the tee, so the gate refuses it
+        self.assertEqual(g.non_gas_from, {20: 2})
 
     def test_water_connector_on_a_fitting_is_recorded(self):
         # F1: the element side SKIP names the element that was not followed
         g = self._build(_water_heater_model({"family": "Water Heater"}))
         self.assertEqual(sorted(g.non_gas_skipped),
                          [(20, "DomesticColdWater"), (30, "DomesticHotWater")])
+        self.assertEqual(g.non_gas_from, {20: 2, 30: 2})
 
     def test_appliance_terminal_is_not_a_non_gas_stop(self):
         # A gas appliance's water connectors are by design (S21), no F1 line

@@ -275,6 +275,9 @@ def snapshot(graph, doc, table_id, sizing_result=None,
         "nested_prv_ids": list(graph.nested_prv_ids or []),
         "existing_connections": list(graph.existing_connections or []),
         "non_gas_skipped": [list(x) for x in (graph.non_gas_skipped or [])],
+        "non_gas_from": dict((str(k), v) for k, v in
+                             (getattr(graph, "non_gas_from", None)
+                              or {}).items()),
         # the walk's data errors (0 MBH fixtures, FUTURE caps included) and
         # tapped pipes (pipe_graph, 2026-11-20)
         "data_errors": [dict(d) for d in
