@@ -1375,11 +1375,11 @@ def _find_zone_runs(graph):
 # =============================================================================
 
 def _get_element(doc, element_id_int):
-    """Retrieve a Revit element by integer ID. Returns None on failure."""
+    """Retrieve a Revit element by integer ID. Returns None on failure.
+    The id goes through revit_helpers.make_element_id (Revit 2027 refuses
+    a plain int)."""
     try:
-        eid = ElementId(element_id_int)
-        element = doc.GetElement(eid)
-        return element
+        return doc.GetElement(revit_helpers.make_element_id(element_id_int))
     except Exception as e:
         revit_helpers._log_entry(
             "ERROR", "_get_element", element_id_int,

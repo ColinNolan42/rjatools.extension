@@ -72,6 +72,26 @@ def eid_int(element_id):
         return element_id.IntegerValue
 
 
+def make_element_id(value):
+    """Version-safe int -> ElementId.
+
+    Revit 2024+ builds an ElementId from a 64 bit integer. On Revit 2027 a
+    plain IronPython int is ambiguous between the Int64, BuiltInParameter
+    and BuiltInCategory constructors and raises, so every lookup by id
+    failed (gas bench session, 2026-12-02: run_headless refused
+    "Could not retrieve selected element"; System.Int64(id) worked). Revit
+    2022/2023 only take the 32 bit int. REVIT_VERSION picks the branch,
+    as eid_int() does. Raises on a bad value; get_element_by_id logs it.
+    """
+    if REVIT_VERSION is not None and REVIT_VERSION < 2024:
+        return ElementId(int(value))
+    try:
+        from System import Int64
+    except ImportError:          # CPython tests: no .NET
+        return ElementId(int(value))
+    return ElementId(Int64(int(value)))
+
+
 def param_is_yes_no(param):
     """Version-safe YesNo/Boolean parameter detection.
 
@@ -1481,9 +1501,10 @@ def is_pipe(element):
 
 
 def get_element_by_id(doc, element_id_int):
-    """Retrieve a Revit element by integer id. Returns None on failure."""
+    """Retrieve a Revit element by integer id (make_element_id, every
+    Revit version). Returns None on failure."""
     try:
-        return doc.GetElement(ElementId(element_id_int))
+        return doc.GetElement(make_element_id(element_id_int))
     except Exception as e:
         _log_entry("ERROR", "get_element_by_id", element_id_int,
                    "doc.GetElement failed: {}".format(str(e)))
