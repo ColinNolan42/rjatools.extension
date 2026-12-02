@@ -326,7 +326,7 @@ def _gas_findings(graph, origin_connectors):
     bare_end = pipe_graph.non_fixture_ends(graph)
     if bare_end:
         warnings.append(
-            "{} end(s) are not gas fixtures (IS_GAS_FIXTURE not set), no "
+            "{} end(s) are not gas fixtures (no GAS_LOAD_MBH), no "
             "load counted: {}".format(
                 len(bare_end),
                 ", ".join("{} ({})".format(n.element_id, n.family_name)

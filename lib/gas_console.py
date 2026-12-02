@@ -761,8 +761,8 @@ def build_warning_groups(existing=(), prv=(), table_limit=(), no_load=(),
     if bare_end:
         groups.append({
             "title": "Ends that are not gas fixtures",
-            "text": "{0} end(s) are not gas fixtures (IS_GAS_FIXTURE not "
-                    "set). Their pipes carry no load and were sized at "
+            "text": "{0} end(s) are not gas fixtures (no GAS_LOAD_MBH). "
+                    "Their pipes carry no load and were sized at "
                     "minimum (3/4\").".format(len(bare_end)),
             "headers": ["Element ID", "Family"],
             "rows": [[str(i), f or "unknown family"] for i, f in bare_end]})

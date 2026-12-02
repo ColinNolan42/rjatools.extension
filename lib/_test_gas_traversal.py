@@ -344,7 +344,7 @@ class TestBenchFixes(unittest.TestCase):
             # fitting 3 without the fixture params: routine, dropped
             {"level": "WARNING", "function": "get_parameter_value",
              "element_id": 3,
-             "message": "Parameter 'IS_GAS_FIXTURE' NOT FOUND on element."},
+             "message": "Parameter 'GAS_LOAD_MBH' NOT FOUND on element."},
         ]
         walk, helpers = pipe_graph.log_digest(g, helper_log)
         self.assertEqual(len([s for s in walk if s.startswith("SKIP")]), 2)

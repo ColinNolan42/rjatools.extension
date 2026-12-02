@@ -139,7 +139,7 @@ def check(snap):
         if kind == "fixture" and not n.get("is_gas_fixture"):
             _err(errors, "end_not_fixture", nid,
                  "Element {0} ({1}) ends the run but is not a gas fixture "
-                 "(IS_GAS_FIXTURE).".format(nid, n.get("family") or "?"))
+                 "(no GAS_LOAD_MBH).".format(nid, n.get("family") or "?"))
 
     fixtures = [n for n in nodes.values() if n.get("is_gas_fixture")]
     if not fixtures:

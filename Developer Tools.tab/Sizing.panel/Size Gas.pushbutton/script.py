@@ -823,15 +823,26 @@ def main():
     fixture_nodes = pipe_graph.gas_fixtures(graph)
     if len(fixture_nodes) == 0:
         _alert(
-            "No gas fixtures found (IS_GAS_FIXTURE = Yes).\n\n"
+            "No gas fixtures found (no element carrying GAS_LOAD_MBH).\n\n"
             "Common causes:\n"
             "  1. Pipe caps were inadvertently changed when resizing all "
             "piping in Revit -- verify cap families have not replaced fixture "
             "families at pipe terminations.\n"
             "  2. Fixture families are not physically connected to the piping.\n"
-            "  3. IS_GAS_FIXTURE parameter is not set to Yes on the appliances.\n\n"
+            "  3. The appliances or gas caps do not carry GAS_LOAD_MBH.\n\n"
             "Run Diagnose to see which terminal elements were found.",
             "error")
+        return
+
+    # Any gas fixture or cap at 0 MBH, with an unreadable load or with no
+    # name stops the run before sizing, every one listed by id (Colin,
+    # 2026-12-02): the engineer completes the system first.
+    fixture_stop = pipe_graph.fixture_stop_message(graph)
+    if fixture_stop is not None:
+        _alert(fixture_stop, "error")
+        _say("Stopped: {} gas fixture(s) or cap(s) have no load or no name. "
+             "No changes were made to the model.".format(
+                 len(graph.data_errors)), "error")
         return
 
     zero_load = pipe_graph.zero_load_stop_message(graph)
@@ -966,11 +977,9 @@ def main():
     # ------------------------------------------------------------------
     # STEP 6 - Pre-sizing validation warning
     # ------------------------------------------------------------------
-    # 0 MBH fixtures are listed from graph.data_errors only (the walk's
-    # one record), not tested again here
+    # 0 MBH and unnamed fixtures stopped the run above (fixture_stop);
+    # nothing here tests them again
     fixture_nodes  = pipe_graph.gas_fixtures(graph)
-    unnamed        = [n for n in fixture_nodes
-                      if n.fixture_name in ("", "UNNAMED", None)]
 
     # Table Intended Use load limits (2024 IFGC Table 402.4(13): 150 CFH),
     # on the new load plus any existing load entered (n=35/52).
@@ -983,7 +992,6 @@ def main():
     groups = gas_console.build_warning_groups(
         existing=existing_warnings, prv=prv_warnings,
         table_limit=table_warnings,
-        unnamed=[(n.element_id, n.gas_load_mbh) for n in unnamed],
         non_gas=list(non_gas),
         bare_end=[(n.element_id, n.family_name) for n in bare_end],
         disconnected=list(graph.disconnected),

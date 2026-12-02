@@ -36,7 +36,7 @@ class NetworkNode(object):
         self.connector_count    = 0
         self.connectors         = []
 
-        # Fixture-specific  -  populated during traversal if IS_GAS_FIXTURE = True
+        # Fixture-specific  -  populated during traversal (gas_end_kind)
         self.gas_load_mbh       = 0.0
         self.fixture_name       = ""
         self.is_gas_fixture     = False
@@ -174,7 +174,7 @@ def build_network(origin_element, doc, upstream=None):
 
     Starting from origin_element (the gas meter), follows every connected
     pipe and fitting until all reachable elements are visited. Identifies
-    fixtures by IS_GAS_FIXTURE parameter. Calculates cumulative loads and
+    fixtures by GAS_LOAD_MBH (gas_end_kind). Calculates cumulative loads and
     longest run.
 
     On an existing building origin_element may instead be the first NEW pipe
@@ -360,6 +360,94 @@ def parse_load_mbh(raw):
     return value, None
 
 
+EXISTING_PREFIX = "(E)"
+EXISTING_NO_LOAD = "Existing gas fixture has no load"
+
+
+def is_existing_name(name):
+    """True when FIXTURE_NAME marks existing equipment with the (E) prefix.
+    Most engineers model existing equipment as new construction and name it
+    "(E) RTU-1" (Colin, 2026-12-02). Pure."""
+    return (name or "").strip().upper().startswith(EXISTING_PREFIX)
+
+
+def gas_end_kind(load_raw, plain_number=None, name=None, existing=False,
+                 has_load_param=False):
+    """Is this element a gas fixture, and can its data be used? Pure.
+
+    The one rule (Colin, 2026-12-02): an element that carries a GAS_LOAD_MBH
+    value is a gas fixture, cap or appliance alike; IS_GAS_FIXTURE is
+    retired (it was a guaranteed check from early development). A fixture
+    needs a load above 0 and a FIXTURE_NAME, or the run stops before
+    sizing (fixture_stop_message).
+
+    load_raw: GAS_LOAD_MBH as read (None when the element has no value).
+    plain_number: parameter_is_plain_number for a Double load (False means
+    the value is in Revit internal units, n=57). existing: an existing phase
+    appliance, or a name with the (E) prefix. has_load_param: the element
+    carries GAS_LOAD_MBH even though it has no value (a blank load is a gas
+    fixture at 0 MBH, not a plain end).
+
+    Returns (kind, error_kind, message, load_mbh): kind "fixture", "bad"
+    (a gas fixture whose data cannot be used) or "none" (not a gas fixture).
+    """
+    if load_raw is None:
+        if not has_load_param:
+            return "none", None, None, 0.0
+        if existing or is_existing_name(name):
+            return "bad", "zero_load", EXISTING_NO_LOAD, 0.0
+        return "bad", "zero_load", "GAS_LOAD_MBH is blank", 0.0
+    load, problem = parse_load_mbh(load_raw)
+    if problem is None and isinstance(load_raw, float) and \
+            plain_number is False:
+        load, problem = 0.0, (
+            "GAS_LOAD_MBH is not a plain Number parameter, so its value "
+            "({}) is in Revit internal units, not MBH".format(load_raw))
+    if problem is not None:
+        return "bad", "bad_load", problem, 0.0
+    if load <= 0.0:
+        if existing or is_existing_name(name):
+            return "bad", "zero_load", EXISTING_NO_LOAD, 0.0
+        return "bad", "zero_load", "GAS_LOAD_MBH is 0", 0.0
+    text = (name or "").strip()
+    if not text or text.upper() == "UNNAMED":
+        return "bad", "no_name", (
+            "No FIXTURE_NAME (load {:g} MBH)".format(load)), load
+    return "fixture", None, None, load
+
+
+def carries_gas_load(element):
+    """True when the element (instance or Type) carries GAS_LOAD_MBH, with a
+    value or blank: it is a gas fixture (gas_end_kind). The one test for
+    the walk, the existing appliance check and tie_in."""
+    if revit_helpers.get_instance_or_type_parameter_value(
+            element, shared_params.PARAM_GAS_LOAD_MBH) is not None:
+        return True
+    return revit_helpers.has_instance_or_type_parameter(
+        element, shared_params.PARAM_GAS_LOAD_MBH)
+
+
+def fixture_stop_message(graph):
+    """The stop text when any gas fixture or cap has 0 MBH, a load that
+    cannot be read, or no name, else None (Colin, 2026-12-02). Every one is
+    listed by id. The engineer completes the system on plan and runs again,
+    so the sizes and the diagram are accurate. Nothing is sized or drawn."""
+    errors = list(getattr(graph, "data_errors", None) or [])
+    if not errors:
+        return None
+    lines = ["Gas sizing stopped. Every gas fixture and cap needs a "
+             "FIXTURE_NAME and a GAS_LOAD_MBH greater than 0.",
+             "",
+             "Fix these on plan, then run again. Nothing was sized or "
+             "drawn.",
+             ""]
+    for d in errors:
+        lines.append("  {0}  {1}: {2}.".format(
+            d.get("element_id"), (d.get("name") or "").strip() or "UNNAMED",
+            str(d.get("message") or d.get("kind") or "").rstrip(".")))
+    return "\n".join(lines)
+
+
 def _record_data_error(graph, node, kind, message):
     """A gas fixture whose load cannot be used (n=11, n=57). Colin's rule:
     a 0 MBH fixture is a data error; it is skipped from sizing (it carries no
@@ -383,7 +471,7 @@ def data_error_ids(graph):
 
 
 def gas_fixtures(graph):
-    """The gas fixture nodes (IS_GAS_FIXTURE = Yes) the walk reached."""
+    """The gas fixture nodes (carrying GAS_LOAD_MBH) the walk reached."""
     return [n for n in graph.nodes.values() if n.is_gas_fixture]
 
 
@@ -435,13 +523,13 @@ def midstream_prv_stop_message(graph, mid_stream_prv):
 
 def non_fixture_ends(graph):
     """Ends of the run that are not gas fixtures (F2): a cap or an appliance
-    with IS_GAS_FIXTURE not set. They carry no load, so the pipe to them is
+    with no GAS_LOAD_MBH. They carry no load, so the pipe to them is
     sized at the minimum. Returns the nodes, by element id.
 
     A one connector node is always listed. So is any other node the walk
     could not go past (review n=20): no pipe leaves it and no fitting hangs
     off it, for example an RTU with a gas connector and an unconnected or
-    condensate connector and no IS_GAS_FIXTURE, typed "fitting". Not
+    condensate connector and no GAS_LOAD_MBH, typed "fitting". Not
     listed: gas fixtures, the origin, joints, and a node whose connector
     reaches existing phase piping on a tie-in run (that stop is reported as
     an existing connection).
@@ -487,8 +575,7 @@ def log_digest(graph, helper_log=None):
     # Every fitting is checked for the three gas fixture parameters and is
     # expected not to have them (G1: 11 fittings gave 33 lines of noise).
     # A missing one only matters on a one connector end.
-    fixture_params = (shared_params.PARAM_IS_GAS_FIXTURE,
-                      shared_params.PARAM_GAS_LOAD_MBH,
+    fixture_params = (shared_params.PARAM_GAS_LOAD_MBH,
                       shared_params.PARAM_FIXTURE_NAME)
     ends = set(n.element_id for n in graph.nodes.values()
                if n.node_type == "fixture")
@@ -638,9 +725,7 @@ def _traverse(graph, doc, visited, queue):
             phase = revit_helpers.get_created_phase_id(current_element)
             if phase is not None and phase != graph.origin_phase_id:
                 if (_is_family_instance(current_element) and
-                        revit_helpers.get_instance_or_type_parameter_value(
-                            current_element,
-                            shared_params.PARAM_IS_GAS_FIXTURE)):
+                        carries_gas_load(current_element)):
                     # An existing appliance fed by NEW piping (a reused
                     # water heater or range): its load is carried by the new
                     # pipes and its path counts toward the developed length
@@ -824,7 +909,7 @@ def _process_family_instance(graph, doc, element, parent_node_id, visited, queue
     if connector_count >= 3:
         node_type = "tee"
     elif connector_count == 1:
-        node_type = "fixture"  # will be confirmed by IS_GAS_FIXTURE below
+        node_type = "fixture"  # confirmed by gas_end_kind below
     else:
         node_type = "fitting"
 
@@ -832,38 +917,34 @@ def _process_family_instance(graph, doc, element, parent_node_id, visited, queue
     node.connectors = connectors
     node.connector_count = connector_count
 
-    # --- Check if this is a gas fixture ---
+    # --- Check if this is a gas fixture (gas_end_kind, the one rule) ---
     # Instance first, then the Type: a manufacturer family may bind these
-    # as Type parameters (n=28).
-    is_gas_fixture = revit_helpers.get_instance_or_type_parameter_value(
-        element, shared_params.PARAM_IS_GAS_FIXTURE)
+    # as Type parameters (n=28). An element carrying GAS_LOAD_MBH is a gas
+    # fixture; IS_GAS_FIXTURE is retired (Colin, 2026-12-02).
     gas_load_mbh = revit_helpers.get_instance_or_type_parameter_value(
         element, shared_params.PARAM_GAS_LOAD_MBH)
     fixture_name = revit_helpers.get_instance_or_type_parameter_value(
         element, shared_params.PARAM_FIXTURE_NAME)
+    plain = None
+    if isinstance(gas_load_mbh, float):
+        # A Double with units (HVAC Power) reads in internal units (n=57)
+        plain = revit_helpers.parameter_is_plain_number(
+            element, shared_params.PARAM_GAS_LOAD_MBH)
+    has_param = gas_load_mbh is not None or carries_gas_load(element)
+    kind, error_kind, problem, load = gas_end_kind(
+        gas_load_mbh, plain, fixture_name,
+        existing=eid in (graph.existing_appliances or []),
+        has_load_param=has_param)
+    is_gas_fixture = kind != "none"
 
     if is_gas_fixture:
         node.node_type          = "fixture"
         node.is_gas_fixture     = True
         node.fixture_name       = fixture_name if fixture_name else "UNNAMED"
-        load, problem = parse_load_mbh(gas_load_mbh)
-        if problem is None and isinstance(gas_load_mbh, float) and \
-                revit_helpers.parameter_is_plain_number(
-                    element, shared_params.PARAM_GAS_LOAD_MBH) is False:
-            # A Double with units (HVAC Power) reads in internal units,
-            # never MBH (n=57).
-            load, problem = 0.0, (
-                "GAS_LOAD_MBH is not a plain Number parameter, so its value "
-                "({}) is in Revit internal units, not MBH".format(gas_load_mbh))
         node.gas_load_mbh       = load
         node.cumulative_load_mbh = node.gas_load_mbh
-        if problem is not None:
-            _record_data_error(graph, node, "bad_load", problem)
-        elif load <= 0.0:
-            _record_data_error(
-                graph, node, "zero_load",
-                "GAS_LOAD_MBH is 0. Data error: no load is carried and the "
-                "fixture does not set the developed length")
+        if error_kind is not None:
+            _record_data_error(graph, node, error_kind, problem)
         graph.log(
             "FIXTURE {}: name='{}', load={} MBH".format(
                 eid, node.fixture_name, node.gas_load_mbh))

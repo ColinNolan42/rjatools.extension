@@ -437,7 +437,7 @@ def _element_type(element):
 def get_instance_or_type_parameter_value(element, param_name):
     """Read a parameter from the INSTANCE first, then from its Type.
 
-    For the gas fixture parameters (IS_GAS_FIXTURE, GAS_LOAD_MBH,
+    For the gas fixture parameters (GAS_LOAD_MBH,
     FIXTURE_NAME): RJA families carry them on the instance, a manufacturer
     family may bind them to the Type (review n=28, Colin 2026-11-20). An
     instance value, even False or 0, wins; the Type is read only when the
@@ -459,6 +459,30 @@ def get_instance_or_type_parameter_value(element, param_name):
                    "Parameter '{}' read from the Type: {}.".format(
                        param_name, value))
     return value
+
+
+def has_instance_or_type_parameter(element, param_name):
+    """True when the instance or its Type carries the parameter, with or
+    without a value. A blank GAS_LOAD_MBH reads None from
+    get_instance_or_type_parameter_value; this tells a blank load (the
+    element is a gas fixture, data error) from no parameter at all (not a
+    gas fixture). Never raises."""
+    if element is None:
+        return False
+    owners = [element]
+    try:
+        owners.append(_element_type(element))
+    except Exception:
+        pass
+    for owner in owners:
+        if owner is None:
+            continue
+        try:
+            if owner.LookupParameter(param_name) is not None:
+                return True
+        except Exception:
+            continue
+    return False
 
 
 def _lookup_instance_or_type(element, param_name):

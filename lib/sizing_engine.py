@@ -404,7 +404,7 @@ def _build_zone_contexts(graph, table_id, downstream_table_id, overall_run_ft):
             raise ValueError(
                 "{}: no fixture found downstream, so there is no run to "
                 "size. Check that its gas appliances are connected and have "
-                "IS_GAS_FIXTURE = Yes.".format(label))
+                "GAS_LOAD_MBH.".format(label))
         try:
             row_ft, _ = gas_tables.get_length_row(this_table, run_ft)
         except ValueError as e:

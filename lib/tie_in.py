@@ -339,10 +339,14 @@ def _is_cap(element):
         return False
     if not category or "Fitting" not in category:
         return False
-    for name in (shared_params.PARAM_IS_GAS_FIXTURE,
-                 shared_params.PARAM_IS_WATER_FIXTURE):
-        if revit_helpers.get_parameter_value(element, name):
-            return False
+    # A gas fixture carries GAS_LOAD_MBH (pipe_graph.carries_gas_load, the
+    # one rule since 2026-12-02); a water fixture IS_WATER_FIXTURE.
+    import pipe_graph
+    if pipe_graph.carries_gas_load(element):
+        return False
+    if revit_helpers.get_parameter_value(
+            element, shared_params.PARAM_IS_WATER_FIXTURE):
+        return False
     # Piping connectors only (n=30): an electrical connector never makes a
     # one-connector cap look like a two-connector fitting.
     return len(revit_helpers.piping_connectors(

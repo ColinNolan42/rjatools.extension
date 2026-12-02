@@ -310,14 +310,14 @@ def gas_validation(graph, origin_connectors=None, mid_stream_prv=None):
         _check("Meter Out connector is connected to piping", out_connected,
                "The meter's Out connector is not connected to piping.")
     _check("At least one fixture found", len(fixtures) > 0,
-           "No gas fixtures found (IS_GAS_FIXTURE = Yes). Common causes: "
+           "No gas fixtures found (no element carrying GAS_LOAD_MBH). Common causes: "
            "pipe caps replaced fixture families at terminations, fixture "
            "families not physically connected to the piping, or "
-           "IS_GAS_FIXTURE not set to Yes.")
+           "the appliances or gas caps do not carry GAS_LOAD_MBH.")
     _check("Total load > 0 MBH", total_load > 0, "Total load is 0 MBH.")
 
     data_errors = data_error_lines(graph)
-    _check("No fixture has 0 MBH or an unreadable load (data error)",
+    _check("No fixture has 0 MBH, an unreadable load or no name (data error)",
            len(data_errors) == 0,
            "{} gas fixture(s) have a load of 0 MBH or one that cannot be "
            "read, a data error, listed under Data errors.".format(
