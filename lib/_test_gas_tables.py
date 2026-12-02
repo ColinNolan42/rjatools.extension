@@ -135,6 +135,17 @@ class TestPopupText(unittest.TestCase):
         self.assertIn("size per IFGC A104", text)
 
 
+class TestMinimumNote(unittest.TestCase):
+    """G14-MA (Colin, 2026-12-02): CTS has no 3/4 size."""
+
+    def test_names_the_size_when_not_three_quarter(self):
+        self.assertEqual(sizing_engine.minimum_note("3/4 K&L"),
+                         'upsized to 3/4" firm minimum')
+        self.assertEqual(sizing_engine.minimum_note("1 CTS"),
+                         'upsized to 1 CTS, the smallest size at or above '
+                         'the 3/4" firm minimum')
+
+
 class TestSizeLabels(unittest.TestCase):
 
     def test_copper_labels_and_ids(self):

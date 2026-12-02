@@ -431,6 +431,16 @@ def _largest_size(table_id, run_ft, sizes):
     return None
 
 
+def minimum_note(selected):
+    """The note on a pipe raised to the firm 3/4 in. minimum. A table with
+    no 3/4 size (CTS: 1/2, 1) names the size it went to (Colin, 2026-12-02,
+    G14-MA: a 1 CTS pipe read "upsized to 3/4\" firm minimum")."""
+    if abs(NOMINAL_TO_INCHES.get(selected, 0.0) - MIN_PIPE_INCHES) < 1e-6:
+        return "upsized to 3/4\" firm minimum"
+    return ("upsized to {0}, the smallest size at or above the 3/4\" firm "
+            "minimum".format(selected))
+
+
 def capacity_error_text(errors):
     """One line per demand and table limit, with the pipes that carry it
     (Colin, 2026-12-02, G8-1: six identical lines for one main), then what
@@ -728,7 +738,7 @@ def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
             "capacity_mbh":        selected_capacity,
             "units":               e_units,
             "table_id":            e_table_id,
-            "note":                "upsized to 3/4\" firm minimum" if upsized else ""
+            "note":                minimum_note(selected) if upsized else ""
         })
 
     if sizing_errors:
