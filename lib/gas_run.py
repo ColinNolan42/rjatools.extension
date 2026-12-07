@@ -870,7 +870,11 @@ def _write_sizes(doc, con, graph, result, existing_check, new_construction,
     # Pipes are sorted (new, existing audit, fixture stubs) before anything
     # is written; the existing pipe audit is reads only.
     w = _classify_pipes(graph, result, doc)
-    state = {"fit": None, "st": None, "after": None}
+    state = {"fit": None, "st": None, "after": None, "caps": None}
+    # Every gas cap as drawn, read before any write: Revit can swap a cap
+    # to the routing preference cap when its pipe changes size, and the
+    # swapped family has no name or load (Colin, 2026-12-07, G17 WH-E1).
+    cap_snaps = _snapshot_caps(graph, doc)
 
     def writes():
         _write_pipe_sizes(doc, w, run_step)
@@ -887,6 +891,9 @@ def _write_sizes(doc, con, graph, result, existing_check, new_construction,
         # STEP 9 - fixture stub pipes, after their caps were sized
         state["st"] = _write_stub_sizes(doc, graph, w["skipped_stubs"],
                                         run_step)
+        # STEP 10 - a cap Revit swapped at commit gets its RJA Type, name
+        # and load back (after the stubs: Revit swaps when they commit)
+        state["caps"] = _restore_swapped_caps(doc, cap_snaps, run_step)
         if after_writes is not None:
             state["after"] = after_writes()
         return None
@@ -936,6 +943,19 @@ def _write_sizes(doc, con, graph, result, existing_check, new_construction,
     for held in fit.get("joints_held") or []:
         con.say("Fitting {0}: {1}.".format(held["id"], held["note"]), "info")
 
+    caps = state["caps"] if kept else None
+    cap_warnings = []
+    if kept:
+        try:
+            for row in (caps or {}).get("rows") or []:
+                con.say(row["text"], row["kind"])
+            cap_warnings = _cap_size_warnings(graph, cap_snaps, doc)
+            for text in cap_warnings:
+                con.say(text, "warn")
+        except Exception as e:
+            con.say("Gas cap check could not be printed: {}".format(str(e)),
+                    "warn")
+
     try:
         _print_summary(con, result, existing_check, w, st, fit, rolled_back)
     except Exception as e:
@@ -958,6 +978,9 @@ def _write_sizes(doc, con, graph, result, existing_check, new_construction,
         "rolled_back": rolled_back,
         "transaction_errors": tx_errors,
         "after": state["after"] if kept else None,
+        "caps_restored": (caps or {}).get("restored") or [],
+        "caps_failed": (caps or {}).get("failed") or [],
+        "cap_size_warnings": cap_warnings,
     }
 
 
@@ -1137,6 +1160,300 @@ def _write_stub_sizes(doc, graph, skipped_stubs, run_step=None):
         st["rows"].append({"id": f["id"], "family": "Fixture stub pipe",
                            "reason": f["reason"]})
     return st
+
+
+# ---------------------------------------------------------------------------
+# Gas caps: swap guard and existing unit size check (Colin, 2026-12-07, G17)
+# ---------------------------------------------------------------------------
+
+CAP_PARAMS = (shared_params.PARAM_FIXTURE_NAME,
+              shared_params.PARAM_GAS_LOAD_MBH)
+CAP_SIZE_TOL_IN = 0.01
+
+
+def _cap_connectors(element):
+    """The element's piping connectors (Revit objects, logical ones
+    dropped), or [] when it has none or they cannot be read."""
+    cm = revit_helpers._get_connector_manager(element)
+    if cm is None:
+        return []
+    out = []
+    try:
+        for c in cm.Connectors:
+            if str(c.ConnectorType) == "Logical":
+                continue
+            try:
+                if str(c.Domain) not in ("DomainPiping", "DomainUndefined"):
+                    continue
+            except Exception:
+                pass
+            out.append(c)
+    except Exception as e:
+        revit_helpers._log_entry(
+            "WARNING", "_cap_connectors", revit_helpers.eid_int(element.Id),
+            "Connectors not readable: {}".format(str(e)))
+    return out
+
+
+def _connector_inches(element):
+    """Nominal size, inches, of the element's first piping connector, or
+    None."""
+    if element is None:
+        return None
+    conns = _cap_connectors(element)
+    if not conns:
+        return None
+    try:
+        return round(conns[0].Radius * 24.0, 4)
+    except Exception:
+        return None
+
+
+def size_text(inches):
+    """1.25 -> '1-1/4"'; a size with no plain nominal name -> '1.100 in.'.
+    Pure."""
+    if inches is None:
+        return "unknown size"
+    names = [k for k, v in sizing_engine.NOMINAL_TO_INCHES.items()
+             if abs(v - inches) < CAP_SIZE_TOL_IN and " " not in k
+             and not k.upper().startswith("EHD")]
+    if not names:
+        # copper only sizes (1/4, 3/8, 5/8 K&L): the nominal without the
+        # material
+        names = [k.split(" ")[0] for k, v in
+                 sizing_engine.NOMINAL_TO_INCHES.items()
+                 if abs(v - inches) < CAP_SIZE_TOL_IN and " " in k
+                 and not k.upper().startswith("EHD")]
+    if names:
+        return '{0}"'.format(sorted(names, key=len)[0])
+    return "{0:.3f} in.".format(float(inches))
+
+
+def _param_raw(param):
+    """(storage, value) of a parameter, read in Revit's own units so it can
+    be written back unchanged; None when it cannot be read."""
+    try:
+        storage = str(param.StorageType)
+        if storage == "String":
+            return (storage, param.AsString())
+        if storage == "Double":
+            return (storage, param.AsDouble())
+        if storage == "Integer":
+            return (storage, param.AsInteger())
+    except Exception:
+        pass
+    return None
+
+
+def _snapshot_caps(graph, doc):
+    """Every gas fixture cap as drawn, read before any write: family, Type
+    id, its instance FIXTURE_NAME and GAS_LOAD_MBH (raw), connection size
+    and phase. A fixture that is not a family instance is left out."""
+    snaps = []
+    for n in graph.nodes.values():
+        if not getattr(n, "is_gas_fixture", False):
+            continue
+        el = getattr(n, "element", None)
+        if el is None or not revit_helpers.is_valid_element(el):
+            continue
+        try:
+            family = el.Symbol.FamilyName
+            type_id = el.GetTypeId()
+        except Exception:
+            continue
+        params = {}
+        for name in CAP_PARAMS:
+            p = _lookup_param(el, name)
+            raw = _param_raw(p) if p is not None else None
+            if raw is not None and raw[1] is not None:
+                params[name] = raw
+        try:
+            is_new = bool(revit_helpers.is_new_construction(el, doc))
+        except Exception:
+            is_new = None
+        snaps.append({
+            "id": n.element_id, "name": n.fixture_name or "UNNAMED",
+            "mbh": float(getattr(n, "gas_load_mbh", 0.0) or 0.0),
+            "family": family, "type_id": type_id, "params": params,
+            "size_in": _connector_inches(el), "is_new": is_new})
+    return snaps
+
+
+def _restore_one_cap(doc, snap, element):
+    """Inside a transaction: put the drawn Type back on a swapped cap, at
+    the size Revit gave it, with its name and load, joined to the same
+    pipe. Raises revit_helpers.Rollback with the reason when it cannot."""
+    conns = _cap_connectors(element)
+    first = conns[0] if conns else None
+    radius = first.Radius if first is not None else None
+    partners = []
+    if first is not None:
+        for r in first.AllRefs:
+            if (r.Owner.Id != element.Id
+                    and str(r.ConnectorType) != "Logical"):
+                partners.append(r)
+    element.ChangeTypeId(snap["type_id"])
+    doc.Regenerate()
+    if radius is not None:
+        p = _lookup_param(element, "Nominal Radius")
+        if p is not None and not p.IsReadOnly:
+            p.Set(radius)
+        else:
+            revit_helpers._log_entry(
+                "WARNING", "_restore_one_cap", snap["id"],
+                "No writable 'Nominal Radius': the cap keeps its Type size.")
+    for name, raw in sorted(snap["params"].items()):
+        p = _lookup_param(element, name)
+        if p is None or p.IsReadOnly:
+            raise revit_helpers.Rollback(
+                "{0} is not on the drawn Type".format(name))
+        p.Set(raw[1])
+    doc.Regenerate()
+    now = _cap_connectors(element)
+    if not now:
+        raise revit_helpers.Rollback("no piping connector after the swap")
+    for r in partners:
+        if not now[0].IsConnectedTo(r):
+            try:
+                now[0].ConnectTo(r)
+            except Exception as e:
+                raise revit_helpers.Rollback(
+                    "could not rejoin pipe {0} ({1})".format(
+                        revit_helpers.eid_int(r.Owner.Id), str(e)))
+
+
+def _restore_swapped_caps(doc, snaps, run_step=None):
+    """STEP 10: a gas cap whose family changed during the write (Revit swaps
+    a cap to the routing preference cap when its pipe changes size, and that
+    family carries no FIXTURE_NAME or GAS_LOAD_MBH) gets its drawn Type,
+    name and load back, one transaction each, checked after the commit.
+
+    Returns {"restored", "failed", "rows"}; rows are console lines
+    {"text", "kind"}."""
+    out = {"restored": [], "failed": [], "rows": []}
+    swapped = []
+    for s in snaps:
+        el = revit_helpers.current_element(doc, s["id"])
+        if el is None:
+            out["failed"].append(s["id"])
+            out["rows"].append({"kind": "error", "text": (
+                "{0} (element {1}): its cap was deleted during the size "
+                "write. Put the {2} cap back with FIXTURE_NAME {0} and "
+                "GAS_LOAD_MBH {3:g} before the next run.").format(
+                    s["name"], s["id"], s["family"], s["mbh"])})
+            continue
+        try:
+            fam = el.Symbol.FamilyName
+        except Exception:
+            fam = None
+        if fam != s["family"]:
+            swapped.append((s, el, fam))
+    if not swapped:
+        return out
+
+    def one(item):
+        _restore_one_cap(doc, item[0], item[1])
+
+    r = revit_helpers.run_each(doc, "RJA Tools - Gas cap restore", swapped,
+                               one, item_id=lambda i: i[0]["id"],
+                               runner=run_step)
+    reasons = dict((f["id"], f["reason"]) for f in r["failed"])
+    for s, _el, fam in swapped:
+        el = revit_helpers.current_element(doc, s["id"])
+        try:
+            now = el.Symbol.FamilyName if el is not None else None
+        except Exception:
+            now = None
+        why = reasons.get(s["id"])
+        if why is None and now != s["family"]:
+            why = "Revit kept {0}".format(now or "no family")
+        swap_words = ("{0} (element {1}): Revit swapped its cap to {2} when "
+                      "its pipe was resized, which drops FIXTURE_NAME and "
+                      "GAS_LOAD_MBH.").format(s["name"], s["id"],
+                                              fam or "another family")
+        if why is None:
+            out["restored"].append(s["id"])
+            out["rows"].append({"kind": "warn", "text": (
+                "{0} Its {1} Type, name and load were put back, at {2}.")
+                .format(swap_words, s["family"],
+                        size_text(_connector_inches(el)))})
+            revit_helpers._log_entry("INFO", "_restore_swapped_caps",
+                                     s["id"], "Cap Type, name, load put "
+                                     "back after a swap to {}.".format(fam))
+        else:
+            out["failed"].append(s["id"])
+            out["rows"].append({"kind": "error", "text": (
+                "{0} It could not be put back ({1}). Change it back to {2} "
+                "and enter FIXTURE_NAME {3} and GAS_LOAD_MBH {4:g} before "
+                "the next run.").format(swap_words, str(why).rstrip("."),
+                                        s["family"], s["name"], s["mbh"])})
+            revit_helpers._log_entry("ERROR", "_restore_swapped_caps",
+                                     s["id"], "Not put back: {}".format(why))
+    return out
+
+
+def cap_size_texts(name, cap_id, cap_in, into_id, into_in, smaller):
+    """The warnings for one existing unit (Colin, 2026-12-07). cap_in is
+    its connection as drawn before the write; into_in the pipe into it
+    after; smaller is [(pipe_id, inches)] on its run, upstream to the
+    nearest tee, smaller than the connection. Pure."""
+    texts = []
+    if into_in is not None and cap_in is not None and \
+            into_in > cap_in + CAP_SIZE_TOL_IN:
+        texts.append(
+            "{0} (element {1}) is an existing unit with a {2} connection; "
+            "pipe {3} into it is {4}. Provide a reducer at the unit.".format(
+                name, cap_id, size_text(cap_in), into_id, size_text(into_in)))
+    if smaller:
+        texts.append(
+            "{0} upstream of existing unit {1} (element {2}) {3} smaller "
+            "than its {4} connection.".format(
+                ", ".join("Pipe {0} ({1})".format(pid, size_text(pin))
+                          for pid, pin in smaller),
+                name, cap_id, "is" if len(smaller) == 1 else "are",
+                size_text(cap_in)))
+    return texts
+
+
+def _cap_size_warnings(graph, snaps, doc):
+    """Existing phase units only: the pipe into the unit larger than its
+    drawn connection (a reducer at the unit), or a pipe on its run up to the
+    nearest tee smaller than the connection. Sizes are read from the model
+    after the write; the connection is the size drawn before it."""
+    to_edge = {}
+    for e in graph.edges.values():
+        if e.to_node_id is not None:
+            to_edge.setdefault(e.to_node_id, e)
+    texts = []
+    for s in snaps:
+        if s.get("is_new") is not False or s.get("size_in") is None:
+            continue
+        edge = to_edge.get(s["id"])
+        if edge is None or edge.pipe is None:
+            continue
+        into = revit_helpers.current_element(
+            doc, revit_helpers.eid_int(edge.pipe.Id))
+        smaller = []
+        e = edge
+        for _ in range(50):
+            if e is None or e.pipe is None:
+                break
+            pipe = revit_helpers.current_element(
+                doc, revit_helpers.eid_int(e.pipe.Id))
+            pin = _connector_inches(pipe)
+            if pin is not None and pin < s["size_in"] - CAP_SIZE_TOL_IN:
+                smaller.append((revit_helpers.eid_int(e.pipe.Id), pin))
+            node = graph.nodes.get(e.from_node_id)
+            if (node is None or node.node_type not in ("fitting", "elbow")
+                    or node.element_id == getattr(graph, "origin_id", None)
+                    or sizing_engine.fitting_resize_exempt(node, graph)):
+                break
+            e = to_edge.get(e.from_node_id)
+        texts.extend(cap_size_texts(
+            s["name"], s["id"], s["size_in"],
+            revit_helpers.eid_int(edge.pipe.Id), _connector_inches(into),
+            list(reversed(smaller))))
+    return texts
 
 
 def _new_fit_counts():

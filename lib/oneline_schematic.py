@@ -385,15 +385,19 @@ class _Builder(object):
         n = g.node(nid)
         name = (n.get("name") or "").strip()
         mbh = float(n.get("load_mbh") or 0.0)
+        # an existing phase cap is labelled (E) (Colin, 2026-12-07), by the
+        # same is_new rule as existing pipe; None (no doc, older snapshot)
+        # is not marked
+        existing = n.get("is_new") is False
         if forced == "open":
             kind = "open"
             label = []
         elif gas_labels.is_future_name(name):
             kind = "cap"
-            label = gas_labels.cap_label(name, mbh)
+            label = gas_labels.cap_label(name, mbh, existing)
         else:
             kind = "equipment"
-            label = gas_labels.fixture_label(name, mbh)
+            label = gas_labels.fixture_label(name, mbh, existing)
         return {"type": "terminal", "node_id": nid, "xyz": n.get("xyz"),
                 "kind": kind, "name": name, "mbh": mbh, "label": label,
                 "inline": False, "equipment_prv": kind == "equipment",

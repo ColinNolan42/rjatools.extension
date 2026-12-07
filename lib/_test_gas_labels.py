@@ -34,6 +34,17 @@ class PipeLabel(unittest.TestCase):
         self.assertEqual(gl.pipe_label("1-1/4 K&L", 6.4), '1-1/4"G, 6\'')
         self.assertEqual(gl.pipe_label("2 K&L", 40), '2"G, 40\'')
 
+    def test_existing_fixture_marked_e(self):
+        # Colin, 2026-12-07: an existing phase equipment cap reads (E) RTU-E1
+        self.assertEqual(gl.fixture_label("RTU-E1", 80, existing=True),
+                         ["(E) RTU-E1", "80 MBH"])
+        self.assertEqual(gl.fixture_label("RTU-N1", 100),
+                         ["RTU-N1", "100 MBH"])
+        self.assertEqual(gl.cap_label("FUTURE", 120, existing=True),
+                         ["(E) FUTURE", "120 MBH"])
+        self.assertEqual(gl.cap_label("WH-E1", 120, existing=True),
+                         ["(E) WH-E1", "120 MBH"])
+
     def test_cts_kept_after_g(self):
         # Colin, 2026-12-07: polyethylene tubing keeps CTS, 1"G CTS, 44'
         self.assertEqual(gl.pipe_label("1 CTS", 44), '1"G CTS, 44\'')

@@ -1138,8 +1138,26 @@ def fitting_target_size(node_id, graph, new_sizes, transition_ids=(),
         ValueError: an existing pipe on the fitting has no readable size.
     """
     existing_sizes = existing_sizes or {}
+    children = getattr(graph, "node_children", None) or {}
+    linked = set(children.get(node_id, []))
+    for parent, kids in children.items():
+        if node_id in kids:
+            linked.add(parent)
+    # only a tee looks through its reducers: an elbow joined to existing pipe
+    # by a reducer keeps its new pipe size
+    node = (getattr(graph, "nodes", None) or {}).get(node_id)
+    is_tee = getattr(node, "node_type", None) == "tee"
+    linked_transitions = ([n for n in linked if n in (transition_ids or ())]
+                          if is_tee else [])
 
-    def best_on(nid):
+    def existing_on(nid):
+        """(pipe id, modeled nominal) of the existing pipes touching nid."""
+        return [(edge.element_id, existing_sizes[edge.element_id])
+                for edge in graph.edges.values()
+                if nid in (edge.from_node_id, edge.to_node_id)
+                and edge.element_id in existing_sizes]
+
+    def best_on(nid, through=()):
         size, load = None, -1
         touching = []      # (pipe id, nominal) of every new and existing pipe
         has_existing = False
@@ -1155,18 +1173,22 @@ def fitting_target_size(node_id, graph, new_sizes, transition_ids=(),
                 touching.append((edge.element_id,
                                  existing_sizes[edge.element_id]))
                 has_existing = True
+        # An existing pipe joined through a reducer counts too (Colin,
+        # 2026-12-07, G17 TN): a new tee drawn smaller than the existing
+        # main it is cut into joins it through reducers, and was sized
+        # down to its branch.
+        for t in through:
+            far = existing_on(t)
+            if far:
+                touching.extend(far)
+                has_existing = True
         if size is not None and has_existing:
             size = _largest_nominal(touching, nid)
         return size, load
 
-    size, _load = best_on(node_id)
+    size, _load = best_on(node_id, linked_transitions)
     if size is not None or not transition_ids:
         return size, False
-    children = getattr(graph, "node_children", None) or {}
-    linked = set(children.get(node_id, []))
-    for parent, kids in children.items():
-        if node_id in kids:
-            linked.add(parent)
     best, best_load = None, -1
     for nid in linked:
         if nid not in transition_ids:

@@ -193,9 +193,13 @@ def segment_label(nominal, length_ft, mbh, existing=False):
     return [pipe_label(nominal, length_ft, existing), mbh_text(mbh)]
 
 
-def fixture_label(name, mbh):
-    """Fixture label lines: name (UNNAMED when blank), then MBH."""
+def fixture_label(name, mbh, existing=False):
+    """Fixture label lines: name (UNNAMED when blank), then MBH. An existing
+    phase equipment cap is marked (E) ahead of the name, like existing pipe:
+    (E) RTU-E1 (Colin, 2026-12-07, G17)."""
     n = (name or "").strip() or UNNAMED
+    if existing:
+        n = "{0} {1}".format(EXISTING_MARK, n)
     return [n, mbh_text(mbh)]
 
 
@@ -205,7 +209,7 @@ def is_future_name(name):
     return (not n) or n == UNNAMED or n.startswith("FUTURE")
 
 
-def cap_label(name, mbh):
+def cap_label(name, mbh, existing=False):
     """Label for a cap drawn with the cap symbol: FUTURE (or its name) and
     its planned MBH. A FUTURE cap at 0 MBH is a data error (Colin,
     2026-11-20); the gate refuses it, so it is never drawn. A named, non
@@ -216,8 +220,10 @@ def cap_label(name, mbh):
     if is_future_name(n):
         if not n or n.upper() == UNNAMED:
             n = "FUTURE"
+        if existing:
+            n = "{0} {1}".format(EXISTING_MARK, n)
         return [n, mbh_text(load)]
-    return fixture_label(n, load)
+    return fixture_label(n, load, existing)
 
 
 # ---------------------------------------------------------------------------
