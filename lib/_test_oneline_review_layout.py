@@ -304,6 +304,18 @@ class RoofRule(unittest.TestCase):
         for n in ("UH-1", "F-1", "FUTURE", "RTUX", None):
             self.assertFalse(L.is_roof_equipment(n), n)
 
+    def test_new_and_existing_designators(self):
+        # cap names carry N (new) and E (existing) (Colin, 2026-12-07, G17)
+        for n in ("RTU-N1", "RTU-E1", "rtu-n12", "RTU E2", "RTUN1"):
+            self.assertTrue(L.is_roof_equipment(n), n)
+        for n in ("UH-N3", "UH-E1", "GUH-N2", "F-N1", "FURN-E2"):
+            self.assertTrue(L.is_indoor_equipment(n), n)
+        for n in ("RTU-X1", "RTU-NE1", "UH-N3", "FUTURE-N1"):
+            self.assertFalse(L.is_roof_equipment(n), n)
+        for n in ("FP-1", "FD-1", "FRY-1", "F-P1", "FUTURE-N1", "FCU-N1",
+                  "RTU-N1", "WH-E1"):
+            self.assertFalse(L.is_indoor_equipment(n), n)
+
     def test_roof_tie_in(self):
         nodes = [(-50, "meter", [0, 0, 29.0]), (2, "tee", [10, 0, 29.0]),
                  (5, "fixture", [10, 8, 29.5], {"name": "RTU-1", "load_mbh": 150.0}),

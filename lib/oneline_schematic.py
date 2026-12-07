@@ -32,7 +32,11 @@ Rules (plan section 3.2, Colin 2026-11-18):
    ever copied to another Segment (fixes items 1 and 2).
 2. A Segment also splits where the pipe size changes, so it has one size.
 3. length_ft = pipe + 5 ft per elbow passed + 3 ft per tee passed (Colin,
-   2026-11-19; the length inside a fitting is not added). A tee's 3 ft goes
+   2026-11-19; the length inside an elbow or tee is not added). A reducer
+   (transition) adds its own length as pipe (pipe_ft, Colin 2026-12-07),
+   on the Segment it is walked into; where the size changes AT the reducer
+   (a reducer between two pipes) it goes on the downstream Segment. So a
+   reducer at a tee sits with the pipe on its non-tee side. A tee's 3 ft goes
    on the Segment that ARRIVES at the tee: every path through the tee, straight
    on or into a branch, passes that Segment once, and each outgoing leg
    starts a new Segment, so it counts once. Same hop rule as
@@ -154,6 +158,15 @@ def label_size(edge):
     if not oneline_gate.is_existing_edge(edge) and             oneline_gate.diameter_matches(edge):
         return edge.get("required_size")
     return edge.get("size")
+
+
+def transition_ft(node):
+    """A reducer's own length, counted as pipe (pipe_graph
+    transition_length_ft, Colin 2026-12-07). 0.0 for any other node or an
+    older snapshot without the key."""
+    if not node.get("is_transition"):
+        return 0.0
+    return float(node.get("transition_ft") or 0.0)
 
 
 def _valve_kind(node):
@@ -300,6 +313,9 @@ class _Builder(object):
                 return br
             visited.add(y)
             node = g.node(y)
+            # a reducer's length is pipe; it joins this Segment unless the
+            # size changes at the reducer (then the downstream one, below)
+            reducer_ft = transition_ft(node)
             if node.get("is_elbow"):
                 seg["elbows"] += 1
             # The tee's 3 ft lands on the Segment arriving at it (see rule 3).
@@ -313,11 +329,13 @@ class _Builder(object):
 
             legs = g.legs(y)
             if not legs:
+                seg["pipe_ft"] += reducer_ft
                 self._close(seg, y)
                 br["end"] = self._terminal(y, "open")
                 self.warnings.append("Open end at element {0}".format(y))
                 return br
             if len(legs) > 1:
+                seg["pipe_ft"] += reducer_ft
                 self._close(seg, y)
                 br["end"] = self._junction(y, seg)
                 return br
@@ -353,9 +371,11 @@ class _Builder(object):
                     self._close(seg, y)
                     seg = self._new_seg(y, kind)
                     br["segments"].append(seg["id"])
+                    seg["pipe_ft"] += reducer_ft
                     prev = y
                     hop = nxt
                     continue
+            seg["pipe_ft"] += reducer_ft
             seg["node_ids"].append(y)
             prev = y
             hop = nxt

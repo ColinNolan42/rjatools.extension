@@ -157,6 +157,10 @@ def format_diagnostic_output(graph, origin_element, mid_stream_prv=None,
         lr = graph.longest_run
         lines.append("  Total:          {:.1f}'".format(lr["total_length_feet"]))
         lines.append("  Pipe length:    {:.1f}'".format(lr["pipe_length_feet"]))
+        # 2026-12-07: reducer length is inside the pipe length above
+        lines.append("  Reducers:      {}  ({:.2f}' counted as pipe)".format(
+            lr.get("transition_count", 0),
+            float(lr.get("transition_length_feet", 0.0) or 0.0)))
         lines.append("  Elbows:        {}  ({:.1f}' equiv, 5 ft each)".format(
             lr["elbow_count"], lr["elbow_equiv_length_feet"]))
         lines.append("  Tees:          {}  ({:.1f}' equiv, 3 ft each)".format(

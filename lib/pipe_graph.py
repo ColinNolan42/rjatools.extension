@@ -7,6 +7,8 @@
 #
 # IronPython 2.7  -  Revit API via Autodesk.Revit.DB
 
+import math
+
 from Autodesk.Revit.DB import ElementId
 
 import shared_params
@@ -48,9 +50,14 @@ class NetworkNode(object):
         self.is_elbow           = revit_helpers.is_elbow(element)
 
         # Transition (reducer): Revit places one where a resized tee meets a
-        # smaller pipe. It adds no developed length of its own; the flag is
-        # for reporting and for the One-Line.
+        # smaller pipe, and shortens that pipe by the reducer's length. Its
+        # length counts as pipe in the developed length (Colin, 2026-12-07:
+        # "count reducers as continuous pipes"), no elbow or tee equivalent.
+        # _process_family_instance also checks the part type and sets
+        # transition_length_ft (straight distance between its two connector
+        # origins, 0.0 when not a transition or unreadable).
         self.is_transition      = "transition" in (self.family_name or "").lower()
+        self.transition_length_ft = 0.0
 
         # Cumulative load at this node  -  sum of all downstream fixture loads
         self.cumulative_load_mbh = 0.0
@@ -939,6 +946,39 @@ def _add_joint(graph, pipe, pipe_id, far_ids):
     return pipe_id
 
 
+def transition_length_ft(connectors):
+    """Length of a transition (reducer): the straight distance between its
+    two connector origins, in feet. None when there are not exactly two
+    readable origins. Pure (connector dicts from revit_helpers.get_connectors,
+    "origin_xyz" [x, y, z] in decimal feet)."""
+    pts = [c.get("origin_xyz") for c in (connectors or [])]
+    if len(pts) != 2 or not pts[0] or not pts[1]:
+        return None
+    try:
+        a = [float(v) for v in pts[0]]
+        b = [float(v) for v in pts[1]]
+    except (TypeError, ValueError):
+        return None
+    if len(a) != 3 or len(b) != 3:
+        return None
+    return math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 +
+                     (a[2] - b[2]) ** 2)
+
+
+def _transition_length(graph, eid, connectors):
+    """transition_length_ft for the walk, logged (rule 6). 0.0 when it
+    cannot be read: the reducer then adds nothing, as before 2026-12-07."""
+    length = transition_length_ft(connectors)
+    if length is None:
+        graph.log("WARNING: TRANSITION {}: length NOT FOUND (connector "
+                  "origins not readable); 0 ft added to the developed "
+                  "length.".format(eid))
+        return 0.0
+    graph.log("TRANSITION {}: {:.3f} ft between its connectors, counted as "
+              "pipe in the developed length.".format(eid, float(length)))
+    return float(length)
+
+
 def _process_family_instance(graph, doc, element, parent_node_id, visited, queue):
     """Process a family instance  -  fitting, fixture, or equipment."""
     eid = revit_helpers.eid_int(element.Id)
@@ -1002,6 +1042,16 @@ def _process_family_instance(graph, doc, element, parent_node_id, visited, queue
         graph.log(
             "FITTING/TEE {}: family='{}', connectors={}, type={}".format(
                 eid, family_name, connector_count, node_type))
+
+    # --- Transition (reducer): its length counts as pipe (2026-12-07) ---
+    # The family name test in NetworkNode, or the part type
+    # (revit_helpers.is_transition, the rule Size Gas uses). Two piping
+    # connectors only: a reducer joins exactly two pipes or fittings.
+    if not is_gas_fixture and connector_count == 2:
+        if not node.is_transition and revit_helpers.is_transition(element):
+            node.is_transition = True
+        if node.is_transition:
+            node.transition_length_ft = _transition_length(graph, eid, connectors)
 
     # --- Check if this is a pressure regulating valve ---
     # Auto-detected by family name; whether it is a mid-stream step down is
@@ -1130,6 +1180,8 @@ def _find_longest_run(graph):
 
     Developed length for each path (Colin, 2026-11-19) =
         sum of pipe lengths along that path
+        + the length of each transition (reducer) the path passes, counted
+          as pipe (Colin, 2026-12-07)
         + (number of elbows the path passes x 5 ft)
         + (number of tees the path passes x 3 ft)
 
@@ -1179,6 +1231,11 @@ def _longest_run_from(graph, start_id, stop_at_prv):
         "elbow_equiv_length_feet":  0.0,
         "tee_count":                0,
         "tee_equiv_length_feet":    0.0,
+        # Reducer (transition) length on the longest path. Already inside
+        # pipe_length_feet and total_length_feet (Colin, 2026-12-07);
+        # listed on its own for the reports only.
+        "transition_count":         0,
+        "transition_length_feet":   0.0,
         "path_element_ids":         [],
         "farthest_fixture_id":      None,
         "farthest_fixture_name":    "",
@@ -1188,11 +1245,20 @@ def _longest_run_from(graph, start_id, stop_at_prv):
         "max_pipe_length_feet":     0.0
     }
 
-    def _dfs(node_id, pipe_length, elbow_count, tee_count, current_path):
+    def _dfs(node_id, pipe_length, elbow_count, tee_count, current_path,
+             reducer_count=0, reducer_ft=0.0):
         """Walk one path. The length and counts are local to this path."""
         node = graph.nodes.get(node_id)
         if node is None:
             return
+
+        # A reducer adds its own length as pipe (Colin, 2026-12-07): Revit
+        # shortened the pipe beside it by that much. No equivalent length.
+        t_ft = float(getattr(node, "transition_length_ft", 0.0) or 0.0)
+        if getattr(node, "is_transition", False) and t_ft > 0.0:
+            pipe_length = pipe_length + t_ft
+            reducer_count += 1
+            reducer_ft += t_ft
 
         # An elbow or tee adds its equivalent length to THIS path only
         local_elbow_count = elbow_count
@@ -1237,6 +1303,8 @@ def _longest_run_from(graph, start_id, stop_at_prv):
                 longest["elbow_equiv_length_feet"]  = local_elbow_count * ELBOW_EQUIV_FT
                 longest["tee_count"]                = local_tee_count
                 longest["tee_equiv_length_feet"]    = local_tee_count * TEE_EQUIV_FT
+                longest["transition_count"]         = reducer_count
+                longest["transition_length_feet"]   = reducer_ft
                 longest["path_element_ids"]         = list(current_path)
                 longest["farthest_fixture_id"]      = node_id
                 longest["farthest_fixture_name"]    = end_name
@@ -1249,13 +1317,14 @@ def _longest_run_from(graph, start_id, stop_at_prv):
                     pipe_length + edge.length_feet,
                     local_elbow_count,
                     local_tee_count,
-                    current_path + [edge.element_id, edge.to_node_id]
+                    current_path + [edge.element_id, edge.to_node_id],
+                    reducer_count, reducer_ft
                 )
 
         # Traverse direct node-to-node connections (no pipe between them)
         for child_id in graph.node_children.get(node_id, []):
             _dfs(child_id, pipe_length, local_elbow_count, local_tee_count,
-                 current_path + [child_id])
+                 current_path + [child_id], reducer_count, reducer_ft)
 
     _dfs(start_id, 0.0, 0, 0, [start_id])
     return longest

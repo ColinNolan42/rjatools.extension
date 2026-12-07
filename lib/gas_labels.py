@@ -6,6 +6,7 @@ The one home for gas One-Line label text (rebuild plan step 1, 2026-11-18).
 
     pipe_label("3", 25.2)              -> '3"G, 25\''
     pipe_label("1-1/4 K&L", 6.4)       -> '1-1/4"G, 6\''   (material stripped)
+    pipe_label("1 CTS", 44)            -> '1"G CTS, 44\''  (CTS kept)
     pipe_label("2", 60, existing=True) -> '(E) 2"G, 60\''
     mbh_text(1615)                     -> '1615 MBH'
     fixture_label("RTU-1", 64.8)       -> ['RTU-1', '64.8 MBH']
@@ -16,7 +17,9 @@ Rules (Colin):
 - Pipe label: size, inch mark, G, comma, length in whole feet with an
   apostrophe. No space before G, no material (2026-11-18, item 5 and F4).
 - Copper "K&L" and any other material word after the size is stripped; the
-  material is stated once in the notes block instead.
+  material is stated once in the notes block instead. CTS is the exception
+  (Colin, 2026-12-07): polyethylene tubing sizes are CTS, not pipe sizes, so
+  the label keeps it after the G: 1"G CTS, 44'.
 - Line 2 is the cumulative MBH.
 - Existing pipe (the entered tie in run, or any modeled pipe not created in
   the project's last phase) is marked (E) ahead of the size: (E) 2"G, 60'
@@ -84,6 +87,10 @@ UNNAMED = "UNNAMED"
 # Words that may follow a nominal size in the table names or the model.
 _MATERIAL_WORDS = ("K&L", "ACR", "CTS", "IPS", "SDR")
 
+# Of those, the ones a pipe label keeps after the G (Colin, 2026-12-07):
+# 1"G CTS, 44'. The rest are stripped.
+_LABEL_KEEP_WORDS = ("CTS",)
+
 
 def _half_up(x):
     """Round half up to an int. Python 3 round() is banker's rounding."""
@@ -121,6 +128,17 @@ def size_text(nominal):
     return s or None
 
 
+def label_suffix(nominal):
+    """The size word a pipe label keeps after the G ('CTS'), else None.
+    '1 CTS' -> 'CTS'; '1-1/4 K&L' -> None."""
+    if nominal is None:
+        return None
+    for p in str(nominal).replace('"', " ").split():
+        if p.upper() in _LABEL_KEEP_WORDS:
+            return p.upper()
+    return None
+
+
 def _is_inch_size(s):
     """True for '3', '1/2', '1-1/4'; False for CSST 'EHD-13'."""
     return bool(s) and s[0].isdigit()
@@ -132,8 +150,10 @@ EXISTING_MARK = "(E)"
 def pipe_label(nominal, length_ft, existing=False):
     """Line 1 of a pipe label: 3"G, 25'. Existing pipe: (E) 3"G, 25'.
 
-    CSST sizes keep their EHD name with G: EHD-13G, 25'. No size gives the
-    length only (the One-Line gate rejects unsized pipe before drawing).
+    CSST sizes keep their EHD name with G: EHD-13G, 25'. Polyethylene
+    tubing keeps CTS after the G: 1"G CTS, 44' (Colin, 2026-12-07). No size
+    gives the length only (the One-Line gate rejects unsized pipe before
+    drawing). length_ft None gives the size only: 1"G CTS.
     """
     s = size_text(nominal)
     ft = feet(length_ft)
@@ -145,6 +165,9 @@ def pipe_label(nominal, length_ft, existing=False):
             size = '{0}"G'.format(s)
         else:
             size = "{0}G".format(s)
+        suffix = label_suffix(nominal)
+        if suffix:
+            size = "{0} {1}".format(size, suffix)
         text = "{0}, {1}".format(size, length) if length else size
     if existing and text:
         return "{0} {1}".format(EXISTING_MARK, text)

@@ -876,7 +876,8 @@ def _developed_length_row():
     """Developed length = longest pipe run + fitting losses (Colin,
     2026-11-20), in equation form."""
     return ("Developed length",
-            "L = sum of pipe lengths on the longest run + fitting losses. "
+            "L = sum of pipe lengths on the longest run (reducers counted "
+            "as pipe) + fitting losses. "
             "Fitting losses = ({:g} ft x elbows) + ({:g} ft x tees).".format(
                 float(shared_params.ELBOW_EQUIV_LENGTH_FT),
                 float(shared_params.TEE_EQUIV_LENGTH_FT)))

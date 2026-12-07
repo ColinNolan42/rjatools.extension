@@ -301,7 +301,8 @@ def developed_breakdown(bd):
                      "longest run to {0}".format(farthest))
     out += cr.table(headers, body, align=["l", "r", "r", "r"],
                     total_row=total, widths=W_BREAKDOWN, width="80%")
-    out += cr.note("Developed length = total pipe + {0:.0f} ft per elbow + "
+    out += cr.note("Developed length = total pipe (reducers counted as "
+                   "pipe) + {0:.0f} ft per elbow + "
                    "{1:.0f} ft per tee. The notes block TOTAL DEVELOPED "
                    "LENGTH reads {2}'.".format(
                        float(shared_params.ELBOW_EQUIV_LENGTH_FT),

@@ -101,11 +101,14 @@ ROOF_ABOVE_TOP_FT = 8.0
 # Equipment that is always inside, never a roof unit, by its equipment name
 # (FIXTURE_NAME): unit heaters (UH, GUH) and furnaces (F, FURN) (Colin,
 # 2026-11-20). They take the level they sit on, never a ROOF band.
-INDOOR_NAME_RE = re.compile(r"^\s*(G?UH|FURN(ACE)?|F)\s*-?\s*\d", re.I)
+# The name is the equipment cap's FIXTURE_NAME, so the N (new) and E
+# (existing) designators count: UH-N3, RTU-E1 (Colin, 2026-12-07, G17).
+# Only N and E, so FP-1 or FD-1 never read as a furnace.
+INDOOR_NAME_RE = re.compile(r"^\s*(G?UH|FURN(ACE)?|F)\s*-?\s*[NE]?\d", re.I)
 # Equipment assumed on the roof by its name: rooftop units (RTU). The name
 # sets the assumption; the piping elevation is still checked against it and
 # a mismatch is a console note (Colin, 2026-11-20).
-ROOF_NAME_RE = re.compile(r"^\s*RTU\s*-?\s*\d", re.I)
+ROOF_NAME_RE = re.compile(r"^\s*RTU\s*-?\s*[NE]?\d", re.I)
 INLINE_Z_FT = 1.0          # a run end this close to the tee height is inline
 ROOT_RISER_COL = 0.5       # meter outlet riser, in columns from the meter
 EXISTING_COLS = 2          # tie in: existing meter to the new connection

@@ -16,9 +16,10 @@ Keys are strings in JSON, so every id map here is keyed by str(element id)
 and ids inside lists stay ints.
 
 Length facts come from pipe_graph only: pipe length (edge.length_feet), the
-elbow flag and the tee flag of each fitting. Developed length is pipe + 5 ft
-per elbow + 3 ft per tee (Colin, 2026-11-19); the length inside a fitting is
-not part of it. The pure layer never re-derives geometry.
+elbow flag and the tee flag of each fitting, and a reducer's own length
+(node transition_ft). Developed length is pipe + reducer length + 5 ft per
+elbow + 3 ft per tee (Colin, 2026-11-19 and 2026-12-07); the length inside
+an elbow or tee is not part of it. The pure layer never re-derives geometry.
 
 IronPython 2.7 and CPython 3 (the module itself imports no Revit API; doc is
 used only to read each element's created phase name). ASCII source.
@@ -220,6 +221,9 @@ def snapshot(graph, doc, table_id, sizing_result=None,
             "is_tee": bool(n.node_type == "tee" and not n.is_gas_fixture
                            and not n.is_prv),
             "is_transition": bool(getattr(n, "is_transition", False)),
+            # reducer length, counted as pipe (pipe_graph, 2026-12-07)
+            "transition_ft": _r(getattr(n, "transition_length_ft", 0.0)
+                                or 0.0),
             "is_prv": bool(n.is_prv),
             "is_midstream_prv": bool(n.is_midstream_prv),
             "is_gas_fixture": bool(n.is_gas_fixture),

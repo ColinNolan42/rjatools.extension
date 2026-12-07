@@ -34,6 +34,26 @@ class PipeLabel(unittest.TestCase):
         self.assertEqual(gl.pipe_label("1-1/4 K&L", 6.4), '1-1/4"G, 6\'')
         self.assertEqual(gl.pipe_label("2 K&L", 40), '2"G, 40\'')
 
+    def test_cts_kept_after_g(self):
+        # Colin, 2026-12-07: polyethylene tubing keeps CTS, 1"G CTS, 44'
+        self.assertEqual(gl.pipe_label("1 CTS", 44), '1"G CTS, 44\'')
+        self.assertEqual(gl.pipe_label("1/2 CTS", 3.2), '1/2"G CTS, 3\'')
+        self.assertEqual(gl.pipe_label("1 CTS", 44, existing=True),
+                         '(E) 1"G CTS, 44\'')
+        self.assertEqual(gl.pipe_label("3/4 CTS", None), '3/4"G CTS')
+        self.assertEqual(gl.segment_label("1 CTS", 44, 120),
+                         ['1"G CTS, 44\'', "120 MBH"])
+        self.assertEqual(gl.label_suffix("1 CTS"), "CTS")
+        self.assertIsNone(gl.label_suffix("1-1/4 K&L"))
+        self.assertIsNone(gl.label_suffix(None))
+
+    def test_other_material_words_still_stripped(self):
+        self.assertEqual(gl.pipe_label("3/4 K&L", 10), '3/4"G, 10\'')
+        self.assertEqual(gl.pipe_label("2 IPS", 10), '2"G, 10\'')
+        self.assertEqual(gl.pipe_label("1 ACR", 10), '1"G, 10\'')
+        # size_text itself still strips CTS (only the label adds it back)
+        self.assertEqual(gl.size_text("1 CTS"), "1")
+
     def test_inch_mark_in_input(self):
         self.assertEqual(gl.pipe_label('2-1/2"', 10), '2-1/2"G, 10\'')
 
