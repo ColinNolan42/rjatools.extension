@@ -13,8 +13,8 @@
 #   drawn last in its own nested group, so a failed drawing keeps the sizes.
 #
 # Buttons: run() (Size Gas) and run_sizer() (Gas Sizer); the agent path is
-# run_headless(). All go through resolve_start() and size_core(), so there
-# is one code path after the pick. Only `output`, the yes/no question and
+# run_headless() on the headless branch. All go through resolve_start()
+# and size_core(), so there is one code path after the pick. Only `output`, the yes/no question and
 # the transaction runner are passed in.
 #
 # The IFGC table has NO default: the delivery pressure, pipe material and
@@ -456,7 +456,7 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     outcome = {"status": "ok", "stop": None, "stop_title": tool_title,
                "stop_kind": "error", "graph": None, "result": None,
                "existing_check": None, "warnings": {}, "writes": None,
-               "view": None, "view_name": None}
+               "view": None, "view_name": None, "oneline": None}
     con = _Console(output, themed)
 
     def _alert(text, title, kind="error"):
@@ -662,6 +662,15 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
             assume_written=written_pipe_ids(graph, result, doc),
             layout=bool(oneline.get("draw")),
             tool=oneline_gate.TOOL_GAS_SIZER)
+        # read by the headless envelope (oneline_envelope); the button
+        # ignores it
+        outcome["oneline"] = {
+            # the gate alone: a layout failure leaves prepared["ok"] False
+            # with the gate passed
+            "gate_ok": bool((prepared.get("gate") or {}).get("ok")),
+            "layout_failed": bool(prepared["layout_failed"]),
+            "laid_out": bool(oneline.get("draw")) and bool(prepared["ok"])
+            and not prepared["layout_failed"]}
         con.emit(gas_console.gate(prepared["gate"]),
                  gas_console.gate_md(prepared["gate"]))
         if prepared["layout_failed"]:
@@ -1864,165 +1873,3 @@ def _print_summary(con, result, existing_check, w, st, fit, rolled_back):
     """The run summary table (themed console, or its markdown twin)."""
     info = _summary_info(result, existing_check, w, st, fit, rolled_back)
     con.emit(gas_console.summary(info), gas_console.summary_md(info))
-
-
-# ---------------------------------------------------------------------------
-# Headless entry (pyRevit agent runtime: no dialog, no pick, no alert)
-# ---------------------------------------------------------------------------
-
-def run_headless(doc, start_id, settings=None, decisions=None, write=True,
-                 detail="flagged", include_log=False, output=None):
-    """Size Gas with no UI. Returns the headless.result envelope.
-
-    start_id: the gas meter, or the first new gas pipe at the connection to
-    existing. settings["existing"] is the dialog's Scope: None (or
-    {"new_construction": True}) is New Construction, a pipe start being the
-    start of the system; {size_nominal, length_ft, load_mbh} is Connect into
-    Existing, which takes the first new pipe only (a meter is refused).
-    settings: table_id (required, see table_options()), pipe_material
-    (optional, picks the material when a table id is shared),
-    heat_content_btu_per_cf (840), propane_heat_content_btu_per_cf (2500,
-    used on the propane CFH Table 402.4(37) only), downstream_table_id (None
-    = no mid-stream PRV), existing. Heat contents shall be 500 to 3,000
-    BTU/CF. decisions: {"presizing_warnings": "continue" | "stop"}, asked
-    only when writing. write=False sizes and reports only (run_query);
-    write=True writes pipes, fittings and stubs in one TransactionGroup,
-    each element its own transaction through revit_helpers.run_each
-    (warnings deleted, Commit status checked; a pipe rolled back undoes the
-    whole run, a fitting or stub rolls back alone; run_modify). detail "flagged" lists pipes whose drawn size differs from
-    the sized one, existing pipes and zero load pipes; "all" lists every
-    pipe.
-    """
-    import headless
-    recorder = headless.RecordingOutput(forward=output)
-    state = {"prompter": None}
-
-    def done(status, data=None, errors=None, decision_exc=None):
-        log = recorder.log if include_log else None
-        prompter = state["prompter"]
-        warnings = list(prompter.warnings) if prompter else []
-        if decision_exc is not None:
-            return headless.needs_decision(TOOL, decision_exc, warnings, log)
-        return headless.result(TOOL, status, data=data, warnings=warnings,
-                               errors=errors, log=log)
-
-    try:
-        state["prompter"] = headless.HeadlessPrompter(decisions)
-        settings = merge_settings(settings)
-    except ValueError as exc:
-        return done("refused", errors=[str(exc)])
-    problems = validate_settings(settings)
-    if detail not in DETAILS:
-        problems.append("detail shall be 'flagged' or 'all'")
-    if problems:
-        return done("refused", errors=problems)
-
-    recorder.print_md("# Size Gas (headless)")
-    try:
-        revit_helpers.clear_log()
-        element = revit_helpers.get_element_by_id(doc, start_id)
-        start = resolve_start(doc, element, settings)
-        if start["stop"]:
-            return done("refused", errors=[start["stop"]])
-        outcome = size_core(doc, settings, element, start["upstream"],
-                            start["existing"], recorder, state["prompter"],
-                            write=write)
-    except headless.NeedsDecision as exc:
-        return done("needs_decision", decision_exc=exc)
-    except Exception as exc:
-        return done("error", errors=[revit_helpers.exc_text(exc)])
-
-    errors = []
-    writes = outcome.get("writes") or {}
-    if outcome["stop"]:
-        errors.append(outcome["stop"])
-    for text in writes.get("transaction_errors") or []:
-        if not (outcome["stop"] and text.startswith(PIPE_STEP + ":")):
-            errors.append(text)
-    data = envelope_data(outcome, start_id, start["kind"], settings, write,
-                         detail, doc)
-    return done(outcome["status"], data=data, errors=errors)
-
-
-def envelope_data(outcome, start_id, kind, settings, write, detail, doc=None):
-    """The JSON data block of the headless result. Pure over the outcome
-    (doc only for the phase of each listed pipe)."""
-    graph = outcome["graph"]
-    result = outcome["result"] or {}
-    detail_by_id = dict((d["pipe_id"], d)
-                        for d in (result.get("segment_detail") or []))
-    pipes = []
-    if graph is not None:
-        for pipe_id, size in sorted((result.get("sizes") or {}).items()):
-            edge = graph.edges.get(pipe_id)
-            seg = detail_by_id.get(pipe_id, {})
-            drawn = None
-            drawn_in = getattr(edge, "diameter_inches", None) if edge else None
-            ctx = (result.get("edge_context") or {}).get(pipe_id, {})
-            table_id = ctx.get("table_id", result.get("table_id"))
-            if drawn_in:
-                drawn = sizing_engine.nominal_for_diameter(table_id, drawn_in)
-            is_new = None
-            if doc is not None and edge is not None and edge.pipe is not None:
-                try:
-                    is_new = bool(revit_helpers.is_new_construction(
-                        edge.pipe, doc))
-                except Exception:
-                    is_new = None
-            to_node = graph.nodes.get(edge.to_node_id) if edge else None
-            changed = drawn != size
-            mbh = float(seg.get("demand_mbh", getattr(
-                edge, "cumulative_load_mbh", 0.0) or 0.0))
-            listed = (detail == "all" or changed or is_new is False
-                      or mbh <= 0)
-            if not listed:
-                continue
-            pipes.append({
-                "id": pipe_id, "size": size, "drawn": drawn,
-                "drawn_in": drawn_in, "changed": changed,
-                "mbh": mbh, "demand": seg.get("demand_cfh"),
-                "units": seg.get("units"), "capacity": seg.get("capacity_mbh"),
-                "table_id": table_id,
-                "length_ft": getattr(edge, "length_feet", None),
-                "is_new": is_new,
-                "stub_to": (to_node.fixture_name or "UNNAMED")
-                if (to_node is not None and to_node.is_gas_fixture) else None,
-                "note": seg.get("note"),
-            })
-
-    fixtures = []
-    if graph is not None:
-        for n in graph.nodes.values():
-            if n.is_gas_fixture:
-                fixtures.append({"id": n.element_id, "name": n.fixture_name,
-                                 "mbh": float(n.gas_load_mbh or 0.0)})
-    lr = (graph.longest_run if graph is not None else None) or {}
-    data = {
-        "origin": {"id": int(start_id), "start": kind},
-        "write": bool(write),
-        "table_id": settings.get("table_id"),
-        "downstream_table_id": settings.get("downstream_table_id"),
-        "heat_content_btu_per_cf": float(settings["heat_content_btu_per_cf"]),
-        "propane_heat_content_btu_per_cf": float(
-            settings.get("propane_heat_content_btu_per_cf")
-            or shared_params.DEFAULT_PROPANE_HEAT_CONTENT_BTU_PER_CF),
-        "existing": settings.get("existing"),
-        "nodes": len(graph.nodes) if graph is not None else 0,
-        "pipe_segments": len(graph.edges) if graph is not None else 0,
-        "fixtures": sorted(fixtures, key=lambda f: f["id"]),
-        "total_load_mbh": float(sum([f["mbh"] for f in fixtures], 0.0)),
-        "longest_run_ft": result.get("longest_run_ft"),
-        "farthest_fixture": lr.get("farthest_fixture_name"),
-        "table_row_ft": result.get("table_length_used_ft"),
-        "zones": result.get("zones"),
-        "existing_check": outcome["existing_check"],
-        "presizing_warnings": outcome["warnings"],
-        "pipes_listed": detail,
-        "pipes": pipes,
-        "writes": outcome["writes"],
-    }
-    if graph is not None:
-        data["existing_connections"] = list(graph.existing_connections or [])
-        data["existing_appliances"] = list(
-            getattr(graph, "existing_appliances", None) or [])
-    return data
