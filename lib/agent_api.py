@@ -13,6 +13,12 @@ logic lives here.
   refuses it before it runs (the runtime's IronPython fails inside the
   external static walk).
 - Gas table_id is required, never defaulted; ask Colin from table_options().
+- size_gas is the Gas Sizer (2026-12-08): oneline=False (default) runs the
+  One-Line gate before any write, so incomplete piping stops the run with
+  nothing changed; oneline=True (or {"draw": true, "breakdown": bool}) also
+  lays the diagram out and, with write=True, draws it after the sizes in the
+  same undo, with the Gas Sizer button's own code. oneline=None sizes only
+  (the retired Size Gas).
 - duct_size_in_depth reads nothing from the model and runs on either engine;
   a row with no fit is a question for Colin.
 - No reload_tools: the runtime re-imports workspace modules every run and
@@ -55,7 +61,12 @@ TOOLS = (
             "propane_heat_content_btu_per_cf (402.4(37) only), both 500 to "
             "3,000 BTU/CF",
      "engine": "ironpython", "mcp": "run_query; run_modify when write=True",
-     "writes": "pipes, fittings, stubs (write=True)",
+     "writes": "pipes, fittings, stubs, and the One-Line drafting view when "
+               "oneline draws (write=True)",
+     "oneline": "False (default): Gas Sizer gate, no diagram. True or "
+                "{draw, breakdown}: gate, layout, and with write=True the "
+                "drawn One-Line (data.oneline, created.oneline_view_id). "
+                "None: size only",
      "decisions": [{"qid": "presizing_warnings", "answer_with": "decisions"}]},
     {"operation": "diagnose", "module": "diagnose_run",
      "ids": "start_id: gas meter or first new gas pipe, water RPZ or tee, or "
@@ -171,9 +182,12 @@ def duct_performance(doc, unit_id, scope="rtu", settings=None, fan_cfm=None,
 
 
 def size_gas(doc, start_id, table_id=None, settings=None, decisions=None,
-             write=False, detail="flagged", include_log=False):
-    """table_id is required (argument or settings): ask Colin from
-    table_options(), never assume. gas_run refuses a missing or unknown one."""
+             write=False, detail="flagged", include_log=False,
+             oneline=False):
+    """The Gas Sizer. table_id is required (argument or settings): ask Colin
+    from table_options(), never assume. gas_run refuses a missing or
+    unknown one. oneline: see the module notes (False runs the gate only,
+    True draws the diagram when write=True)."""
     def call():
         merged = dict(settings or {})
         if table_id is not None:
@@ -185,7 +199,7 @@ def size_gas(doc, start_id, table_id=None, settings=None, decisions=None,
             merged["table_id"] = table_id
         return _module("gas_run").run_headless(
             doc, start_id, settings=merged, decisions=decisions, write=write,
-            detail=detail, include_log=include_log)
+            detail=detail, include_log=include_log, oneline=oneline)
     return _guard("size_gas", call)
 
 

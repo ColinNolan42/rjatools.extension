@@ -456,7 +456,7 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
     outcome = {"status": "ok", "stop": None, "stop_title": tool_title,
                "stop_kind": "error", "graph": None, "result": None,
                "existing_check": None, "warnings": {}, "writes": None,
-               "view": None, "view_name": None}
+               "view": None, "view_name": None, "oneline": None}
     con = _Console(output, themed)
 
     def _alert(text, title, kind="error"):
@@ -662,6 +662,15 @@ def size_core(doc, settings, element, upstream, existing, output, prompter,
             assume_written=written_pipe_ids(graph, result, doc),
             layout=bool(oneline.get("draw")),
             tool=oneline_gate.TOOL_GAS_SIZER)
+        # read by the headless envelope (oneline_envelope); the button
+        # ignores it
+        outcome["oneline"] = {
+            # the gate alone: a layout failure leaves prepared["ok"] False
+            # with the gate passed
+            "gate_ok": bool((prepared.get("gate") or {}).get("ok")),
+            "layout_failed": bool(prepared["layout_failed"]),
+            "laid_out": bool(oneline.get("draw")) and bool(prepared["ok"])
+            and not prepared["layout_failed"]}
         con.emit(gas_console.gate(prepared["gate"]),
                  gas_console.gate_md(prepared["gate"]))
         if prepared["layout_failed"]:
@@ -1871,8 +1880,21 @@ def _print_summary(con, result, existing_check, w, st, fit, rolled_back):
 # ---------------------------------------------------------------------------
 
 def run_headless(doc, start_id, settings=None, decisions=None, write=True,
-                 detail="flagged", include_log=False, output=None):
-    """Size Gas with no UI. Returns the headless.result envelope.
+                 detail="flagged", include_log=False, output=None,
+                 oneline=None):
+    """Size Gas (oneline None) or Gas Sizer (oneline given) with no UI.
+    Returns the headless.result envelope.
+
+    oneline (2026-12-08): None sizes only, as Size Gas did. True, False or
+    {"draw": bool, "breakdown": bool} runs the Gas Sizer path: the One-Line
+    gate before any write (incomplete piping stops the run with nothing
+    changed, drawn or not), and with draw the diagram laid out before the
+    writes and drawn after them in the same undo, by the same
+    oneline_run code the Gas Sizer button uses. is_tie_in follows the
+    start, as on the button. write=False with draw lays the diagram out
+    and reports whether it fits, drawing nothing. data["oneline"] reports
+    the gate, the layout and the drawing; the drafting view goes under
+    created (oneline_view_id, oneline_view_name).
 
     start_id: the gas meter, or the first new gas pipe at the connection to
     existing. settings["existing"] is the dialog's Scope: None (or
@@ -1897,18 +1919,20 @@ def run_headless(doc, start_id, settings=None, decisions=None, write=True,
     recorder = headless.RecordingOutput(forward=output)
     state = {"prompter": None}
 
-    def done(status, data=None, errors=None, decision_exc=None):
+    def done(status, data=None, errors=None, decision_exc=None,
+             created=None):
         log = recorder.log if include_log else None
         prompter = state["prompter"]
         warnings = list(prompter.warnings) if prompter else []
         if decision_exc is not None:
             return headless.needs_decision(TOOL, decision_exc, warnings, log)
         return headless.result(TOOL, status, data=data, warnings=warnings,
-                               errors=errors, log=log)
+                               errors=errors, created=created, log=log)
 
     try:
         state["prompter"] = headless.HeadlessPrompter(decisions)
         settings = merge_settings(settings)
+        one = headless_oneline(oneline)
     except ValueError as exc:
         return done("refused", errors=[str(exc)])
     problems = validate_settings(settings)
@@ -1917,16 +1941,19 @@ def run_headless(doc, start_id, settings=None, decisions=None, write=True,
     if problems:
         return done("refused", errors=problems)
 
-    recorder.print_md("# Size Gas (headless)")
+    recorder.print_md("# Gas Sizer (headless)" if one is not None
+                      else "# Size Gas (headless)")
     try:
         revit_helpers.clear_log()
         element = revit_helpers.get_element_by_id(doc, start_id)
         start = resolve_start(doc, element, settings)
         if start["stop"]:
             return done("refused", errors=[start["stop"]])
+        if one is not None:
+            one["is_tie_in"] = start["upstream"] is not None
         outcome = size_core(doc, settings, element, start["upstream"],
                             start["existing"], recorder, state["prompter"],
-                            write=write)
+                            write=write, oneline=one)
     except headless.NeedsDecision as exc:
         return done("needs_decision", decision_exc=exc)
     except Exception as exc:
@@ -1941,7 +1968,94 @@ def run_headless(doc, start_id, settings=None, decisions=None, write=True,
             errors.append(text)
     data = envelope_data(outcome, start_id, start["kind"], settings, write,
                          detail, doc)
-    return done(outcome["status"], data=data, errors=errors)
+    created = None
+    if one is not None:
+        data["oneline"], created = oneline_envelope(outcome, one, write)
+        # the raw draw result (the Revit view, its stamped name, symbol
+        # rows) stays out of data; data["oneline"] summarises it
+        if isinstance(data.get("writes"), dict) and "after" in data["writes"]:
+            data["writes"] = dict(data["writes"])
+            data["writes"].pop("after")
+        view = outcome.get("view")
+        if view is not None:
+            created["oneline_view_id"] = revit_helpers.eid_int(view.Id)
+        if data["oneline"].get("error"):
+            errors.append("One-Line not drawn: {0}".format(
+                data["oneline"]["error"]))
+    return done(outcome["status"], data=data, errors=errors,
+                created=created)
+
+
+ONELINE_KEYS = ("draw", "breakdown")
+
+
+def headless_oneline(oneline):
+    """The headless oneline argument as size_core's dict, or None (size
+    only). True / False are {"draw": True / False}. Raises ValueError on
+    anything else. Pure."""
+    if oneline is None:
+        return None
+    if oneline is True or oneline is False:
+        return {"draw": oneline, "breakdown": False}
+    if not isinstance(oneline, dict):
+        raise ValueError("oneline shall be None, true, false or "
+                         "{\"draw\": bool, \"breakdown\": bool}")
+    unknown = sorted(k for k in oneline if k not in ONELINE_KEYS)
+    if unknown:
+        raise ValueError("oneline has unknown key(s) {0}; use draw and "
+                         "breakdown".format(", ".join(unknown)))
+    out = {}
+    for key in ONELINE_KEYS:
+        value = oneline.get(key, False)
+        if value is not True and value is not False:
+            raise ValueError("oneline {0} shall be true or false".format(key))
+        out[key] = value
+    if out["breakdown"] and not out["draw"]:
+        raise ValueError("oneline breakdown needs draw (the Developed "
+                         "Length Breakdown is drawn on the diagram)")
+    return out
+
+
+def oneline_envelope(outcome, one, write):
+    """data["oneline"] and the created block for a Gas Sizer headless run.
+    Pure over the outcome (the view id is added by the caller).
+
+    gate_ok None means the run stopped before the gate (a fixture, sizing
+    or start stop). drawn is True only when the drafting view was made.
+    The view name is stamped to the second, so it goes in created only:
+    two runs compare on data alone (headless.result)."""
+    state = outcome.get("oneline") or {}
+    writes = outcome.get("writes") or {}
+    after = writes.get("after") or {}
+    block = {"draw": bool(one.get("draw")),
+             "breakdown": bool(one.get("breakdown")),
+             "is_tie_in": bool(one.get("is_tie_in")),
+             "gate_ok": state.get("gate_ok"),
+             "layout_failed": bool(state.get("layout_failed")),
+             "laid_out": bool(state.get("laid_out")),
+             "drawn": False, "error": None,
+             "draw_errors": [], "note": None}
+    created = {}
+    if after.get("error"):
+        block["error"] = str(after["error"])
+    elif after.get("drawn"):
+        drawn = after["drawn"]
+        block["drawn"] = drawn.get("view") is not None
+        block["draw_errors"] = list(drawn.get("draw_errors") or [])
+        if block["drawn"]:
+            created["oneline_view_name"] = after.get("name")
+    if not block["draw"]:
+        block["note"] = "draw is off: the gate ran, no diagram was laid out"
+    elif not write and block["laid_out"]:
+        block["note"] = ("plan only: the diagram lays out; run with "
+                         "write=True to size and draw it")
+    elif writes.get("rolled_back") and not block["drawn"]:
+        block["note"] = "the pipe sizes were rolled back, so no diagram"
+    elif (write and block["laid_out"] and outcome.get("status") != "ok"
+          and not block["drawn"] and not block["error"]):
+        block["note"] = ("the run stopped before the write ({0}), so no "
+                         "diagram".format(outcome.get("status")))
+    return block, created
 
 
 def envelope_data(outcome, start_id, kind, settings, write, detail, doc=None):

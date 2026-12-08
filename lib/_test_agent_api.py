@@ -102,6 +102,22 @@ CALLS.pop("gas_run", None)
 r = api.size_gas("DOC", 8, table_id="402.4(5)", settings={"table_id": "402.4(2)"})
 check("gas table twice refused", r["status"] == "refused" and "gas_run" not in CALLS)
 
+# Gas Sizer (2026-12-08): oneline defaults to False (gate only) and is passed through
+CALLS.pop("gas_run", None)
+api.size_gas("DOC", 8, table_id="402.4(5)")
+check("gas oneline default False", CALLS["gas_run"][1]["oneline"] is False)
+for value in (True, None, {"draw": True, "breakdown": True}):
+    CALLS.pop("gas_run", None)
+    api.size_gas("DOC", 8, table_id="402.4(5)", oneline=value, write=True)
+    check("gas oneline passed %r" % (value,), CALLS["gas_run"][1]["oneline"] == value
+          and CALLS["gas_run"][1]["write"] is True)
+gas_row = [row for row in listed if row["operation"] == "size_gas"][0]
+check("gas row has oneline", "oneline" in gas_row and "None" in gas_row["oneline"] and "True" in gas_row["oneline"])
+check("gas row writes names the One-Line", "One-Line" in gas_row["writes"])
+check("oneline key only on gas", [row["operation"] for row in listed if "oneline" in row] == ["size_gas"])
+import inspect
+check("size_gas signature default", inspect.signature(api.size_gas).parameters["oneline"].default is False)
+
 # duct passes straight through (duct_perf_run itself refuses IronPython)
 CALLS.pop("duct_perf_run", None)
 r = api.duct_performance("DOC", 10, scope="vav", fan_cfm=300)
@@ -163,6 +179,13 @@ for t in api.TOOLS:
     if t["module"] == "gas_run":
         qids = (gas_c["QID_WARNINGS"],)
     check("real QIDS " + t["operation"], tuple(d["qid"] for d in t["decisions"]) == tuple(qids))
+# the real gas_run.run_headless takes the oneline agent_api forwards (default None = size only)
+_gas_tree = ast.parse(io.open(os.path.join(HERE, "gas_run.py"), encoding="utf-8").read())
+_rh = [n for n in _gas_tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_headless"][0]
+_rh_args = [a.arg for a in _rh.args.args]
+_rh_defaults = dict(zip(_rh_args[len(_rh_args) - len(_rh.args.defaults):], _rh.args.defaults))
+check("real gas run_headless takes oneline", "oneline" in _rh_defaults
+      and isinstance(_rh_defaults["oneline"], ast.Constant) and _rh_defaults["oneline"].value is None)
 duct_c = consts("duct_perf_run")
 check("real duct engine", duct_c["ENGINE"] == api._tool("duct_performance")["engine"])
 depth_c = consts("duct_depth_run")
