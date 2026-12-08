@@ -13,8 +13,8 @@
 #   drawn last in its own nested group, so a failed drawing keeps the sizes.
 #
 # Buttons: run() (Size Gas) and run_sizer() (Gas Sizer); the agent path is
-# run_headless(). All go through resolve_start() and size_core(), so there
-# is one code path after the pick. Only `output`, the yes/no question and
+# run_headless() on the headless branch. All go through resolve_start()
+# and size_core(), so there is one code path after the pick. Only `output`, the yes/no question and
 # the transaction runner are passed in.
 #
 # The IFGC table has NO default: the delivery pressure, pipe material and
