@@ -379,6 +379,24 @@ class TestExistingApplianceOnTieIn(unittest.TestCase):
         self.assertEqual(g.existing_connections, [4])
         self.assertNotIn(4, g.nodes)
 
+    def test_blank_load_existing_appliance_stops_the_run(self):
+        # GAS_LOAD_MBH bound but blank on a one connector existing
+        # appliance: a gas fixture by the walk's rule, so it reaches the
+        # "Existing gas fixture has no load" stop instead of being dropped
+        # as an existing connection (architecture review 2026-12-02)
+        saved = revit_helpers.has_instance_or_type_parameter
+        revit_helpers.has_instance_or_type_parameter = (
+            lambda el, name: name in el.params)
+        try:
+            g = self._run({"GAS_LOAD_MBH": None, "FIXTURE_NAME": "WH-1",
+                           "phase": 1})
+        finally:
+            revit_helpers.has_instance_or_type_parameter = saved
+        self.assertEqual(g.existing_appliances, [4])
+        self.assertEqual(g.existing_connections, [])
+        self.assertIn(pipe_graph.EXISTING_NO_LOAD,
+                      pipe_graph.fixture_stop_message(g) or "")
+
 
 # ---------------------------------------------------------------------------
 # n=27  new tee on a modeled existing main

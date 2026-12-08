@@ -66,7 +66,7 @@ class Gate(unittest.TestCase):
         self.assertEqual(_codes(res), ["size_mismatch"])
         self.assertEqual(len(res["errors"]), 32)
         lines = gate.summary_lines(res, limit=3)
-        self.assertTrue(lines[0].startswith("Run Size Gas first"))
+        self.assertTrue(lines[0].startswith("Run Gas Sizer first"))
         self.assertIn("29 more", lines[-1])
 
     def test_model_problem_headline_and_order(self):
@@ -120,7 +120,7 @@ class Gate(unittest.TestCase):
 
     def test_unsized_zero_load_pipe_is_a_data_error(self):
         # Size Gas leaves a pipe to only 0 MBH fixtures unsized (2026-11-20):
-        # the gate says fix the model, not "Run Size Gas first"
+        # the gate says fix the model, not "Run Gas Sizer first"
         self.s["edges"][FRY1_DROP]["required_size"] = None
         self.s["unsized_zero_load"] = [{"pipe_id": int(FRY1_DROP),
                                         "fixture_ids": [77]}]
@@ -159,6 +159,24 @@ class Gate(unittest.TestCase):
     def test_open_pipe(self):
         self.s["edges"][FRY1_DROP]["to"] = None
         self.assertIn("open_pipe", _codes(gate.check(self.s)))
+
+    # --- G7 S19 (Colin, 2026-12-02): one line per open end ---
+    def test_open_end_listed_once(self):
+        self.s["edges"][FRY1_DROP]["to"] = None
+        pid = self.s["edges"][FRY1_DROP]["id"]
+        self.s["disconnected"] = [pid]
+        self.s["edges"][FRY1_DROP]["required_size"] = None
+        codes = _codes(gate.check(self.s))
+        self.assertIn("open_pipe", codes)
+        self.assertNotIn("disconnected", codes)
+        self.assertNotIn("unsized", codes)
+
+    def test_other_disconnected_still_listed(self):
+        self.s["edges"][FRY1_DROP]["to"] = None
+        self.s["disconnected"] = [123]
+        codes = _codes(gate.check(self.s))
+        self.assertIn("open_pipe", codes)
+        self.assertIn("disconnected", codes)
 
     def test_open_fitting(self):
         self.s["nodes"][TEE]["connectors"][0]["to"] = None
@@ -261,11 +279,100 @@ class Gate(unittest.TestCase):
         self.assertIn("Levels could not be read (boom).",
                       [w["text"] for w in res["warnings"]])
 
-    def test_non_gas_is_warning_only(self):
-        self.s["non_gas_skipped"] = [[77, "Domestic Cold Water"]]
+    # --- G7 S20 (Colin, 2026-12-02): gas piping into a non gas pipe ---
+    def test_non_gas_off_piping_refuses(self):
+        self.s["non_gas_skipped"] = [[77, "DomesticColdWater"]]
+        self.s["non_gas_from"] = {"77": int(TEE)}
         res = gate.check(self.s)
-        self.assertTrue(res["ok"])
+        self.assertFalse(res["ok"])
+        self.assertEqual(_codes(res), ["non_gas"])
+        self.assertEqual(res["errors"][0]["text"],
+                         "Element 77 is on Domestic Cold Water, not gas. The "
+                         "gas piping runs into it, so everything past it is "
+                         "left out of the sizing. Put it on the gas system.")
+
+    def test_non_gas_from_unknown_refuses(self):
+        # older snapshots carry no non_gas_from
+        self.s["non_gas_skipped"] = [[77, "Domestic Cold Water"]]
+        self.assertEqual(_codes(gate.check(self.s)), ["non_gas"])
+
+    def test_non_gas_off_a_fixture_is_a_note(self):
+        self.s["non_gas_skipped"] = [[77, "Condensate"]]
+        self.s["non_gas_from"] = {"77": int(CB1)}
+        res = gate.check(self.s)
+        self.assertTrue(res["ok"], res["errors"])
         self.assertEqual(res["warnings"][0]["code"], "non_gas")
+
+    def test_system_words(self):
+        self.assertEqual(gate._system_words("DomesticColdWater"),
+                         "Domestic Cold Water")
+        self.assertEqual(gate._system_words("Condensate"), "Condensate")
+        self.assertEqual(gate._system_words("CW - Cold Water"),
+                         "CW - Cold Water")
+
+
+class EquipmentWithoutCap(unittest.TestCase):
+    """G12-MB (Colin, 2026-12-02): equipment piped straight to gas with no
+    cap is refused with "use a gas fixture cap", not "Fitting ... has an
+    open connector"; a real fitting keeps the fitting wording."""
+
+    def _rtu(self, kind, category):
+        s = copy.deepcopy(G3C)
+        n = s["nodes"][CB1]
+        n.update(kind=kind, category=category, is_gas_fixture=False,
+                 family="Rooftop AC Unit", name="", load_mbh=0.0)
+        n["connectors"] = list(n.get("connectors") or []) + [
+            {"to": None, "xyz": None}]
+        return gate.check(s)
+
+    def test_rtu_typed_fitting_asks_for_a_cap(self):
+        res = self._rtu("fitting", "Mechanical Equipment")
+        e = [x for x in res["errors"] if x["id"] == int(CB1)]
+        self.assertEqual([x["code"] for x in e], ["end_not_fixture"])
+        self.assertIn("Use a gas fixture cap", e[0]["text"])
+        self.assertIn("Rooftop AC Unit 3618461 is piped straight", e[0]["text"])
+
+    def test_one_connector_equipment_asks_for_a_cap(self):
+        res = self._rtu("fixture", "Mechanical Equipment")
+        e = [x for x in res["errors"] if x["id"] == int(CB1)]
+        self.assertIn("Use a gas fixture cap", e[0]["text"])
+
+    def test_pipe_fitting_keeps_the_fitting_wording(self):
+        res = self._rtu("fitting", "Pipe Fittings")
+        e = [x for x in res["errors"] if x["id"] == int(CB1)]
+        self.assertEqual([x["code"] for x in e], ["open_fitting"])
+
+    def test_no_category_keeps_the_fitting_wording(self):
+        res = self._rtu("fitting", "")
+        e = [x for x in res["errors"] if x["id"] == int(CB1)]
+        self.assertEqual([x["code"] for x in e], ["open_fitting"])
+
+
+class TieInIntoExistingElsewhere(unittest.TestCase):
+    """G6 S15 (Colin, 2026-12-02): on a tie in run, new piping that runs
+    into existing piping away from the tie in (an abandoned outlet) stops
+    the run like an open end; a meter run is unaffected."""
+
+    def test_refused_on_a_tie_in(self):
+        s = copy.deepcopy(G3C)
+        s["origin_kind"] = "tie_in"
+        s["existing_connections"] = [999]
+        s["nodes"][CB1]["connectors"] = list(
+            s["nodes"][CB1].get("connectors") or []) + [{"to": 999,
+                                                        "xyz": None}]
+        res = gate.check(s, tool=gate.TOOL_GAS_SIZER)
+        e = [x for x in res["errors"] if x["code"] == "existing_off_tie_in"]
+        self.assertEqual(len(e), 1)
+        self.assertEqual(e[0]["id"], int(CB1))
+        self.assertIn("connects to existing piping at element 999, away "
+                      "from the tie in. Cap or remove it.", e[0]["text"])
+        self.assertTrue(res["headline"].startswith("Fix the piping model"))
+
+    def test_meter_run_ignores_it(self):
+        s = copy.deepcopy(G3C)
+        s["existing_connections"] = [999]
+        res = gate.check(s)
+        self.assertNotIn("existing_off_tie_in", _codes(res))
 
 
 if __name__ == "__main__":

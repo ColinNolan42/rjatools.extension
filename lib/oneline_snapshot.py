@@ -16,9 +16,10 @@ Keys are strings in JSON, so every id map here is keyed by str(element id)
 and ids inside lists stay ints.
 
 Length facts come from pipe_graph only: pipe length (edge.length_feet), the
-elbow flag and the tee flag of each fitting. Developed length is pipe + 5 ft
-per elbow + 3 ft per tee (Colin, 2026-11-19); the length inside a fitting is
-not part of it. The pure layer never re-derives geometry.
+elbow flag and the tee flag of each fitting, and a reducer's own length
+(node transition_ft). Developed length is pipe + reducer length + 5 ft per
+elbow + 3 ft per tee (Colin, 2026-11-19 and 2026-12-07); the length inside
+an elbow or tee is not part of it. The pure layer never re-derives geometry.
 
 IronPython 2.7 and CPython 3 (the module itself imports no Revit API; doc is
 used only to read each element's created phase name). ASCII source.
@@ -84,6 +85,14 @@ def _short(warns, limit=READ_WARNINGS_LIMIT):
     return out
 
 
+def _category(element):
+    """Category name for the gate (a piping part or equipment), or ""."""
+    if element is None:
+        return ""
+    import revit_helpers
+    return revit_helpers.get_category_name(element) or ""
+
+
 def _phase_name(doc, element, warns=None):
     """Created phase name of an element, or None. Never raises; a failed
     read is logged (Rule 6, review n46)."""
@@ -120,6 +129,20 @@ def _is_new(doc, element, warns=None):
     return bool(revit_helpers.is_new_construction(element, doc))
 
 
+def _ref_level_elev(pipe):
+    """Elevation of the level a pipe is drawn on (MEPCurve.ReferenceLevel),
+    or None when it cannot be read. The One-Line uses it to tell which
+    level a unit belongs to when another building's level sits between it
+    and its own floor (Colin, 2026-12-02, G7C)."""
+    try:
+        lv = getattr(pipe, "ReferenceLevel", None)
+        if lv is None:
+            return None
+        return _r(lv.Elevation)
+    except Exception:
+        return None
+
+
 def read_levels(doc, warns=None):
     """[{"name", "elev"}] for every level in the model, lowest first. The
     One-Line draws elevation vertical by level band (Colin, 2026-11-18)."""
@@ -152,9 +175,32 @@ def _edge_table(edge, table_id, downstream_table_id, sizing_result):
     return table_id
 
 
+def assume_sizes_written(edges, ids=None):
+    """Take every new construction pipe with a required size at that size,
+    as it will be once Gas Sizer writes it (size and diameter). ids (the
+    pipes the write step sizes, gas_run.written_pipe_ids) limits it to
+    those: an audited stub to an existing appliance keeps its drawn size.
+    Existing pipe keeps its modeled size. Changes edges in place."""
+    for e in edges.values():
+        if ids is not None and e.get("id") not in ids:
+            continue
+        need = e.get("required_size")
+        inches = sizing_engine.NOMINAL_TO_INCHES.get(need) if need else None
+        if e.get("is_new") is not False and inches is not None:
+            e["size"] = need
+            e["diameter_in"] = _r(inches)
+    return edges
+
+
 def snapshot(graph, doc, table_id, sizing_result=None,
-             downstream_table_id=None):
-    """Plain dict snapshot of the graph for the One-Line pure layers."""
+             downstream_table_id=None, assume_written=False):
+    """Plain dict snapshot of the graph for the One-Line pure layers.
+
+    assume_written (Gas Sizer, 2026-12-02; True or the set of pipe ids
+    the writes will size): the diagram is prepared BEFORE
+    the sizes are written, so every new construction pipe with a required
+    size is taken at that size (size and diameter), as it will be once
+    written. Existing pipe keeps its modeled size."""
     warns = []
     # levels first: their warning is one line and shall not be cut off by
     # a long list of per element phase warnings
@@ -169,11 +215,15 @@ def snapshot(graph, doc, table_id, sizing_result=None,
             "id": nid,
             "kind": n.node_type,
             "family": n.family_name or "",
+            "category": _category(getattr(n, "element", None)),
             "xyz": _xyz(n.location_xyz),
             "is_elbow": bool(n.is_elbow),
             "is_tee": bool(n.node_type == "tee" and not n.is_gas_fixture
                            and not n.is_prv),
             "is_transition": bool(getattr(n, "is_transition", False)),
+            # reducer length, counted as pipe (pipe_graph, 2026-12-07)
+            "transition_ft": _r(getattr(n, "transition_length_ft", 0.0)
+                                or 0.0),
             "is_prv": bool(n.is_prv),
             "is_midstream_prv": bool(n.is_midstream_prv),
             "is_gas_fixture": bool(n.is_gas_fixture),
@@ -206,7 +256,19 @@ def snapshot(graph, doc, table_id, sizing_result=None,
             "zone": int(getattr(e, "zone", 0) or 0),
             "phase": _phase_name(doc, e.pipe, warns),
             "is_new": _is_new(doc, e.pipe, warns),
+            "ref_level_elev": _ref_level_elev(e.pipe),
         }
+
+    # the level of the pipe into each unit (its last pipe)
+    for ed in edges.values():
+        to = nodes.get(str(ed.get("to")))
+        if (to is not None and to.get("is_gas_fixture") and
+                ed.get("ref_level_elev") is not None):
+            to["ref_level_elev"] = ed["ref_level_elev"]
+
+    if assume_written:
+        assume_sizes_written(
+            edges, None if assume_written is True else set(assume_written))
 
     _place_joints(nodes, edges)
 
@@ -239,6 +301,9 @@ def snapshot(graph, doc, table_id, sizing_result=None,
         "nested_prv_ids": list(graph.nested_prv_ids or []),
         "existing_connections": list(graph.existing_connections or []),
         "non_gas_skipped": [list(x) for x in (graph.non_gas_skipped or [])],
+        "non_gas_from": dict((str(k), v) for k, v in
+                             (getattr(graph, "non_gas_from", None)
+                              or {}).items()),
         # the walk's data errors (0 MBH fixtures, FUTURE caps included) and
         # tapped pipes (pipe_graph, 2026-11-20)
         "data_errors": [dict(d) for d in

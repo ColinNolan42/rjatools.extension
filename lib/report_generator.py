@@ -81,14 +81,15 @@ def format_diagnostic_output(graph, origin_element, mid_stream_prv=None,
     # FIXTURES
     # -------------------------------------------------------------------------
     fixtures = pipe_graph.gas_fixtures(graph)
-    error_ids = pipe_graph.data_error_ids(graph)
+    error_ids = dict((d.get("element_id"), d.get("kind") or "data")
+                     for d in (getattr(graph, "data_errors", None) or []))
     section("FIXTURES ({} found)".format(len(fixtures)))
     if not fixtures:
         lines.append("  NONE")
     for n in fixtures:
         # the walk's data errors are the one record (graph.data_errors)
-        result = ("DATA-ERROR-load=0" if n.element_id in error_ids
-                  else "PASS")
+        result = ("DATA-ERROR-{}".format(error_ids[n.element_id])
+                  if n.element_id in error_ids else "PASS")
         lines.append("  [{}]  {}  {:.1f} MBH  loc={}  {}".format(
             n.element_id, n.fixture_name, n.gas_load_mbh, n.location_xyz, result))
 
@@ -156,6 +157,10 @@ def format_diagnostic_output(graph, origin_element, mid_stream_prv=None,
         lr = graph.longest_run
         lines.append("  Total:          {:.1f}'".format(lr["total_length_feet"]))
         lines.append("  Pipe length:    {:.1f}'".format(lr["pipe_length_feet"]))
+        # 2026-12-07: reducer length is inside the pipe length above
+        lines.append("  Reducers:      {}  ({:.2f}' counted as pipe)".format(
+            lr.get("transition_count", 0),
+            float(lr.get("transition_length_feet", 0.0) or 0.0)))
         lines.append("  Elbows:        {}  ({:.1f}' equiv, 5 ft each)".format(
             lr["elbow_count"], lr["elbow_equiv_length_feet"]))
         lines.append("  Tees:          {}  ({:.1f}' equiv, 3 ft each)".format(
@@ -310,18 +315,18 @@ def gas_validation(graph, origin_connectors=None, mid_stream_prv=None):
         _check("Meter Out connector is connected to piping", out_connected,
                "The meter's Out connector is not connected to piping.")
     _check("At least one fixture found", len(fixtures) > 0,
-           "No gas fixtures found (IS_GAS_FIXTURE = Yes). Common causes: "
+           "No gas fixtures found (no element carrying GAS_LOAD_MBH). Common causes: "
            "pipe caps replaced fixture families at terminations, fixture "
            "families not physically connected to the piping, or "
-           "IS_GAS_FIXTURE not set to Yes.")
+           "the appliances or gas caps do not carry GAS_LOAD_MBH.")
     _check("Total load > 0 MBH", total_load > 0, "Total load is 0 MBH.")
 
     data_errors = data_error_lines(graph)
-    _check("No fixture has 0 MBH or an unreadable load (data error)",
+    _check("No fixture has 0 MBH, an unreadable load or no name (data error)",
            len(data_errors) == 0,
-           "{} gas fixture(s) have a load of 0 MBH or one that cannot be "
-           "read, a data error, listed under Data errors.".format(
-               len(data_errors)), warn_not_error=True)
+           "{} gas fixture(s) have no load, an unreadable load or no name, "
+           "listed under Data errors. Size Gas stops until they are "
+           "fixed.".format(len(data_errors)))
 
     tapped = list(getattr(graph, "tapped_pipes", None) or [])
     _check("No pipe carries a tap", not tapped,
@@ -330,12 +335,6 @@ def gas_validation(graph, origin_connectors=None, mid_stream_prv=None):
            "carries every branch's load (conservative). Break the pipe at "
            "the tap with a tee.".format(
                len(tapped), ", ".join(str(i) for i in tapped)),
-           warn_not_error=True)
-
-    missing_name = [n for n in fixtures
-                    if n.fixture_name in ("", "UNNAMED", None)]
-    _check("All fixtures have Fixture_Name", len(missing_name) == 0,
-           "{} fixture(s) have no FIXTURE_NAME.".format(len(missing_name)),
            warn_not_error=True)
 
     _check("No disconnected elements", len(graph.disconnected) == 0,

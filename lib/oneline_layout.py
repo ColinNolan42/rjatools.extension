@@ -101,11 +101,14 @@ ROOF_ABOVE_TOP_FT = 8.0
 # Equipment that is always inside, never a roof unit, by its equipment name
 # (FIXTURE_NAME): unit heaters (UH, GUH) and furnaces (F, FURN) (Colin,
 # 2026-11-20). They take the level they sit on, never a ROOF band.
-INDOOR_NAME_RE = re.compile(r"^\s*(G?UH|FURN(ACE)?|F)\s*-?\s*\d", re.I)
+# The name is the equipment cap's FIXTURE_NAME, so the N (new) and E
+# (existing) designators count: UH-N3, RTU-E1 (Colin, 2026-12-07, G17).
+# Only N and E, so FP-1 or FD-1 never read as a furnace.
+INDOOR_NAME_RE = re.compile(r"^\s*(G?UH|FURN(ACE)?|F)\s*-?\s*[NE]?\d", re.I)
 # Equipment assumed on the roof by its name: rooftop units (RTU). The name
 # sets the assumption; the piping elevation is still checked against it and
 # a mismatch is a console note (Colin, 2026-11-20).
-ROOF_NAME_RE = re.compile(r"^\s*RTU\s*-?\s*\d", re.I)
+ROOF_NAME_RE = re.compile(r"^\s*RTU\s*-?\s*[NE]?\d", re.I)
 INLINE_Z_FT = 1.0          # a run end this close to the tee height is inline
 ROOT_RISER_COL = 0.5       # meter outlet riser, in columns from the meter
 EXISTING_COLS = 2          # tie in: existing meter to the new connection
@@ -482,16 +485,27 @@ class _Engine(object):
                 continue
             z = float(t["xyz"][2])
             name = t.get("name")
+            # the level the pipe into the unit is drawn on (Colin,
+            # 2026-12-02, G7C): a note needs it to agree with the elevation,
+            # so another wing's roof level below a hung unit is no mismatch
+            ref = self._known_level(t.get("ref_level_elev"))
             if is_indoor_equipment(name) and self._geo_roof(z):
                 # noted only on a level named ROOF: with no ROOF level the
                 # 8 ft height rule cannot tell a hung unit heater from a
                 # roof unit, so it is not a routing mismatch by itself
-                if self._level_of(z, self.levels) in self.roof_levels:
+                if (self._level_of(z, self.levels) in self.roof_levels and
+                        (ref is None or ref in self.roof_levels)):
                     self.name_notes.append(name_mismatch_note(
                         name, t.get("node_id"), True, self._where(z)))
-                self.z_override[t.get("node_id")] = self._level_of(
-                    z, self.non_roof_levels or self.levels)
+                if ref is not None and ref not in self.roof_levels:
+                    self.z_override[t.get("node_id")] = ref
+                else:
+                    self.z_override[t.get("node_id")] = self._level_of(
+                        z, self.non_roof_levels or self.levels)
             elif is_roof_equipment(name) and not self._geo_roof(z):
+                if ref is not None and ref in self.roof_levels:
+                    self.z_override[t.get("node_id")] = ref
+                    continue
                 self.name_notes.append(name_mismatch_note(
                     name, t.get("node_id"), False, self._where(z)))
                 self.z_override[t.get("node_id")] = self._roof_z(z)
@@ -517,6 +531,15 @@ class _Engine(object):
 
     def hangs_up(self, z):
         return self.band(z) in self.up_bands
+
+    def _known_level(self, elev):
+        """The model level at elev (within LEVEL_TOL_FT), or None."""
+        if elev is None:
+            return None
+        for e in self.levels:
+            if abs(e - float(elev)) <= LEVEL_TOL_FT:
+                return e
+        return None
 
     @staticmethod
     def _level_of(z, levels):
@@ -740,6 +763,8 @@ class _Engine(object):
         # label on the last piece (item 4), centered on its longest stretch
         # clear of valve and PRV symbols
         lines = seg["label"]
+        if not lines:
+            return prims
         w, h = _text_size(lines)
         best = (0.0, n)
         if cuts:
@@ -864,18 +889,30 @@ class _Engine(object):
 
     # -- headers, legs, junctions -----------------------------------------
     def header(self, br, cx, y, occ, from_y=None, riser_dx=0.0,
-               start_xy=None):
+               start_xy=None, min_stretch=0):
         """Lay br out from column cx to the right at height y. With from_y,
         the first Segment first runs vertically from from_y at column
         cx + riser_dx (reached from start_xy horizontally, for the meter).
         Returns the new occupancy list, or None."""
         n = len(br["segments"])
         end = br["end"]
-        for stretch in range(0, MAX_STRETCH + 1):
+        # extra columns a Segment before the last needs so its valves and
+        # label fit on its horizontal piece (the stretch search only widens
+        # the last Segment)
+        extra = [0] * n
+        for i in range(n - 1):
+            x_start = X(cx + riser_dx) if (i == 0 and from_y is not None and
+                                          abs(from_y - y) > 1e-6) else (
+                start_xy[0] if (i == 0 and start_xy is not None) else
+                X(cx + i + sum(extra[:i])))
+            extra[i] = self._valve_cols(self.segs[br["segments"][i]],
+                                        X(cx + i + sum(extra[:i]) + 1) - x_start)
+        off = [sum(extra[:i]) for i in range(n + 1)]
+        for stretch in range(min_stretch, MAX_STRETCH + 1):
             pts_list = []
             for i in range(n):
-                c0 = cx + i
-                c1 = cx + i + 1 + (stretch if i == n - 1 else 0)
+                c0 = cx + i + off[i]
+                c1 = cx + i + off[i] + 1 + extra[i] + (stretch if i == n - 1 else 0)
                 pts = [(X(c0), y), (X(c1), y)]
                 if i == 0 and from_y is not None and abs(from_y - y) > 1e-6:
                     xr = X(cx + riser_dx)
@@ -885,7 +922,7 @@ class _Engine(object):
                 elif i == 0 and start_xy is not None:
                     pts = [start_xy, (X(c1), y)]
                 pts_list.append(pts)
-            ce = cx + n + stretch
+            ce = cx + n + off[n] + stretch
             end_xy, end_dir = (X(ce), y), (1.0, 0.0)
             if end["type"] == "terminal":
                 # the last unit on a header turns like the others on that
@@ -914,6 +951,23 @@ class _Engine(object):
                 return res
         return None
 
+    def _valve_cols(self, seg, avail_ft):
+        """Extra whole columns a Segment's horizontal piece of avail_ft needs
+        for its valves and, after the last one, its label; without valves,
+        for its label alone (a Segment before the last that rises from the
+        meter keeps a short piece once a mid stream PRV starts the next
+        Segment, G13-MC 2026-12-02)."""
+        k = len(seg.get("valves") or [])
+        w, _h = _text_size(seg.get("label") or [""])
+        if not k:
+            need = w + 2.0 * LABEL_GAP_FT
+        else:
+            need = (VALVE_FROM_START_FT + (k - 1) * VALVE_PITCH_FT +
+                    max(PRV_HALF_L, ISO_HALF_L) + w + 2.0 * LABEL_GAP_FT)
+        if need <= avail_ft + 1e-6:
+            return 0
+        return int(math.ceil((need - avail_ft) / COL_FT - 1e-9))
+
     def _is_inline(self, leg, j):
         end = leg["end"]
         return (end["type"] == "terminal" and
@@ -930,6 +984,37 @@ class _Engine(object):
                 abs(self.y_header(self._z(run["end"])) - y) < 1e-6 or
                 self.band(self._z(run["end"])) == self.band(self._z(j))):
             cont = run
+        # a tap holding junctions, with a leg placed after it (the run, or
+        # its continuation) that may need the tap moved
+        pushable = len(legs) > 1 and any(
+            t["end"]["type"] == "junction" for t in j["taps"])
+        # a tap header moved off this row may sit on the other side of it:
+        # tried at each push before pushing further (G11C 2026-12-02)
+        flips = (False, True) if pushable else (False,)
+        # when the run cannot carry on along this row (a tap whose units
+        # hang both ways has to cross it), it leaves the tee for a row of
+        # its own like any other leg (G9C master, 2026-12-02: two tenants
+        # off one house line tee, each with a drop and a roof unit)
+        conts = (cont, None) if cont is not None else (None,)
+        for k, cont_try in enumerate(conts):
+            for push in range(0, (MAX_STRETCH + 1) if pushable else 1):
+                for flip in flips:
+                    res = self._junction_once(j, c, y, occ, legs, run,
+                                              cont_try, push, flip)
+                    if res is not None:
+                        if push:
+                            self.log.append(
+                                "branch pushed {0} col(s) right at junction "
+                                "{1}".format(push, j["node_id"]))
+                        if k:
+                            self.log.append(
+                                "run moved off the row at junction "
+                                "{0}".format(j["node_id"]))
+                        return res
+        return None
+
+    def _junction_once(self, j, c, y, occ, legs, run, cont, push,
+                       flip=False):
         trial = occ
         used = {}          # direction -> vertical legs already at this tee
         reach = 0          # columns of node line drawn right of c
@@ -949,7 +1034,7 @@ class _Engine(object):
                 else 0
             for jog in range(first, jogs + first):
                 res, d_key = self.leg(leg, c, y, trial, jog, used, reach,
-                                      j["node_id"])
+                                      j["node_id"], push, flip)
                 if res is not None:
                     break
             if res is None:
@@ -988,7 +1073,8 @@ class _Engine(object):
                 return not seg.get("is_existing")
         return True
 
-    def leg(self, leg, c, y, occ, jog, used, reach=0, jid=None):
+    def leg(self, leg, c, y, occ, jog, used, reach=0, jid=None, push=0,
+            flip=False):
         """A leg leaving the header vertically: a drop or riser to its
         equipment, or a riser to its own header at its level. Returns
         (occupancy or None, direction)."""
@@ -1016,7 +1102,7 @@ class _Engine(object):
             if self.fits(new, occ):
                 return occ + new, d
             return None, d
-        return self._header_leg(leg, c, y, occ, jog, used, ext)
+        return self._header_leg(leg, c, y, occ, jog, used, ext, push, flip)
 
     def _header_rows(self, y, s):
         """Rows a header on its parent's row may move to: the way its
@@ -1030,7 +1116,8 @@ class _Engine(object):
             out += [y + s * k * ROW_FT, y - s * k * ROW_FT]
         return out
 
-    def _header_leg(self, leg, c, y, occ, jog, used, ext):
+    def _header_leg(self, leg, c, y, occ, jog, used, ext, push=0,
+                    flip=False):
         end = leg["end"]
         ty = self.y_header(self._z(end))
         cands = [ty]
@@ -1039,6 +1126,8 @@ class _Engine(object):
             # units hang (G2 2026-11-19: first floor boilers off the first
             # floor main went up into the roof labels and failed)
             s = 1 if self.hangs_up(self._z(end)) else -1
+            if flip:
+                s = -s
             cands = self._header_rows(y, s)
         d = 1 if cands[0] > y else -1
         if jog < used.get(d, 0):
@@ -1048,7 +1137,8 @@ class _Engine(object):
                 return None, d
             occ = occ + ext
         for cy in cands:
-            res = self.header(leg, c + jog, cy, occ, from_y=y)
+            res = self.header(leg, c + jog, cy, occ, from_y=y,
+                              min_stretch=push)
             if res is not None:
                 if cy != ty:
                     self.log.append("header {0} moved off its level "
@@ -1187,17 +1277,18 @@ def failed(log):
     return any(l.startswith("LAYOUT FAILED") for l in log)
 
 
-def failure_message(log):
+def failure_message(log, not_done="Nothing was drawn"):
     """Alert text for a failed layout. A search stopped on the time or
     check budget did not prove an overlap and says so (review n43)."""
     stop = [l for l in log if l.startswith("search stopped")]
     if stop:
         return ("The layout search ran out of time ({0}) before it found a "
-                "placement without overlaps. Nothing was drawn. No overlap "
+                "placement without overlaps. {1}. No overlap "
                 "was proven; the layout diagnostic is in the "
-                "console.".format(stop[0][len("search stopped "):]))
-    return ("The diagram could not be laid out without overlaps. Nothing "
-            "was drawn. The layout diagnostic is in the console.")
+                "console.".format(stop[0][len("search stopped "):],
+                                  not_done))
+    return ("The diagram could not be laid out without overlaps. {0}. The "
+            "layout diagnostic is in the console.".format(not_done))
 
 
 def _short_log(log, limit=LOG_LIMIT):

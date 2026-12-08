@@ -377,6 +377,40 @@ class TestFittingTargetSize(unittest.TestCase):
             3, g, {}, {2, 4}), (None, False))
 
 
+class _Node(object):
+    def __init__(self, node_type):
+        self.node_type = node_type
+
+
+class TestTeeOnExistingThroughReducers(unittest.TestCase):
+    """G17 TN 3644439, 2026-12-07: a new tee drawn smaller than the existing
+    2" main it is cut into joins the main through reducers, so no existing
+    pipe touches it directly. The n=3 rule shall still read the main: the
+    tee stays 2", not the 1-1/2" of its new branch."""
+
+    def _g(self, tee_type="tee"):
+        # existing A1 200 -> R 11 -> TN 3 -> R 12 -> existing A2 201
+        #                              TN 3 -> new N1 300 -> tee 4
+        g = _Graph([_Edge(200, 1, 11, 360.0), _Edge(201, 12, 5, 80.0),
+                    _Edge(300, 3, 4, 280.0)], {11: [3], 3: [12]})
+        g.nodes = {3: _Node(tee_type)}
+        return g
+
+    def test_tee_takes_the_existing_main_through_its_reducers(self):
+        self.assertEqual(sizing_engine.fitting_target_size(
+            3, self._g(), {300: '1-1/2'}, {11, 12},
+            {200: '2', 201: '3/4'}), ('2', False))
+
+    def test_without_the_existing_sizes_the_branch_size_stays(self):
+        self.assertEqual(sizing_engine.fitting_target_size(
+            3, self._g(), {300: '1-1/2'}, {11, 12}, None), ('1-1/2', False))
+
+    def test_an_elbow_does_not_look_through_its_reducer(self):
+        self.assertEqual(sizing_engine.fitting_target_size(
+            3, self._g("elbow"), {300: '1-1/2'}, {11, 12},
+            {200: '2', 201: '3/4'}), ('1-1/2', False))
+
+
 class TestSizedTypes(unittest.TestCase):
     """Valves made with one Type per size (RJA - Ball Valve - .25 thru 3,
     Types '0 1/4"' to '3"', size in the Type parameter 'Nominal Pipe Size'):

@@ -1,0 +1,399 @@
+{
+ "_layout_failed": true, 
+ "_layout_log": [
+  "LAYOUT FAILED: no clash free placement found"
+ ], 
+ "_stop": "The diagram could not be laid out without overlaps. Nothing was sized or drawn. The layout diagnostic is in the console.", 
+ "bench": "G13_MC", 
+ "children": {}, 
+ "data_errors": [], 
+ "disconnected": [], 
+ "downstream_table_id": "402.4(10)", 
+ "edges": {
+  "3642632": {
+   "cum_mbh": 150.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    160.49170000000001, 
+    290.0, 
+    5.0
+   ], 
+   "from": "3642631", 
+   "id": "3642632", 
+   "is_new": true, 
+   "length_ft": 13.440600000000000, 
+   "phase": "New Construction", 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    173.93230000000000, 
+    290.0, 
+    5.0
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3642638", 
+   "zone": 0
+  }, 
+  "3642635": {
+   "cum_mbh": 150.0, 
+   "diameter_in": 0.75, 
+   "end": [
+    174.0, 
+    291.19999999999999, 
+    5.0
+   ], 
+   "from": "3642638", 
+   "id": "3642635", 
+   "is_new": true, 
+   "length_ft": 1.1323000000000001, 
+   "phase": "New Construction", 
+   "required_size": "3/4 K&L", 
+   "size": "3/4 K&L", 
+   "start": [
+    174.0, 
+    290.06770000000000, 
+    5.0
+   ], 
+   "table_id": "402.4(12)", 
+   "to": "3642640", 
+   "zone": 0
+  }, 
+  "3642641": {
+   "cum_mbh": 150.0, 
+   "diameter_in": 1.0, 
+   "end": [
+    174.0, 
+    291.51249999999999, 
+    5.0
+   ], 
+   "from": "3642640", 
+   "id": "3642641", 
+   "is_new": true, 
+   "length_ft": 1.4198000000000000, 
+   "phase": "New Construction", 
+   "required_size": "1 K&L", 
+   "size": "1 K&L", 
+   "start": [
+    174.0, 
+    292.93230000000000, 
+    5.0
+   ], 
+   "table_id": "402.4(10)", 
+   "to": "3642647", 
+   "zone": 1
+  }, 
+  "3642644": {
+   "cum_mbh": 150.0, 
+   "diameter_in": 1.0, 
+   "end": [
+    212.0, 
+    293.0, 
+    5.0
+   ], 
+   "from": "3642647", 
+   "id": "3642644", 
+   "is_new": true, 
+   "length_ft": 37.932299999999998, 
+   "phase": "New Construction", 
+   "required_size": "1 K&L", 
+   "size": "1 K&L", 
+   "start": [
+    174.06770000000000, 
+    293.0, 
+    5.0
+   ], 
+   "table_id": "402.4(10)", 
+   "to": "3642649", 
+   "zone": 1
+  }
+ }, 
+ "elbow_equiv_ft": 5.0, 
+ "existing": null, 
+ "existing_connections": [], 
+ "farthest_id": "3642649", 
+ "farthest_name": "RTU-1", 
+ "levels": [
+  {
+   "elev": -0.0, 
+   "name": "FIRST FLOOR"
+  }, 
+  {
+   "elev": 10.0, 
+   "name": "ROOF - ONE STORY"
+  }, 
+  {
+   "elev": 14.0, 
+   "name": "SECOND FLOOR"
+  }, 
+  {
+   "elev": 24.0, 
+   "name": "ROOF"
+  }, 
+  {
+   "elev": 28.0, 
+   "name": "THIRD FLOOR"
+  }, 
+  {
+   "elev": 42.0, 
+   "name": "FOURTH FLOOR"
+  }, 
+  {
+   "elev": 56.0, 
+   "name": "FIFTH FLOOR"
+  }, 
+  {
+   "elev": 70.0, 
+   "name": "ROOF - FIVE STORY"
+  }
+ ], 
+ "longest_path": [
+  "3642631", 
+  "3642632", 
+  "3642638", 
+  "3642635", 
+  "3642640", 
+  "3642641", 
+  "3642647", 
+  "3642644", 
+  "3642649"
+ ], 
+ "longest_run_ft": 63.924999999999997, 
+ "midstream_prv_ids": [
+  "3642640"
+ ], 
+ "nested_prv_ids": [], 
+ "nodes": {
+  "3642631": {
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3642632", 
+     "xyz": [
+      160.49170000000001, 
+      290.0, 
+      5.0
+     ]
+    }, 
+    {
+     "to": null, 
+     "xyz": [
+      159.50829999999999, 
+      290.0, 
+      5.0
+     ]
+    }
+   ], 
+   "cum_mbh": 150.0, 
+   "family": "RJA - Gas Meter", 
+   "id": "3642631", 
+   "is_elbow": false, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "meter", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    160.0, 
+    290.0, 
+    4.0499999999999998
+   ], 
+   "zone": 0
+  }, 
+  "3642638": {
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3642635", 
+     "xyz": [
+      174.0, 
+      290.06770000000000, 
+      5.0
+     ]
+    }, 
+    {
+     "to": "3642632", 
+     "xyz": [
+      173.93230000000000, 
+      290.0, 
+      5.0
+     ]
+    }
+   ], 
+   "cum_mbh": 150.0, 
+   "family": "Elbow - Generic", 
+   "id": "3642638", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    174.0, 
+    290.0, 
+    5.0
+   ], 
+   "zone": 0
+  }, 
+  "3642640": {
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3642635", 
+     "xyz": [
+      174.0, 
+      291.19999999999999, 
+      5.0
+     ]
+    }, 
+    {
+     "to": "3642641", 
+     "xyz": [
+      174.0, 
+      291.51249999999999, 
+      5.0
+     ]
+    }
+   ], 
+   "cum_mbh": 150.0, 
+   "family": "Pressure Regulating Valve - 0.5-2 Inch - Threaded", 
+   "id": "3642640", 
+   "is_elbow": false, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": true, 
+   "is_new": true, 
+   "is_prv": true, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    174.0, 
+    291.35629999999998, 
+    5.0
+   ], 
+   "zone": 0
+  }, 
+  "3642647": {
+   "connector_count": 2, 
+   "connectors": [
+    {
+     "to": "3642641", 
+     "xyz": [
+      174.0, 
+      292.93230000000000, 
+      5.0
+     ]
+    }, 
+    {
+     "to": "3642644", 
+     "xyz": [
+      174.06770000000000, 
+      293.0, 
+      5.0
+     ]
+    }
+   ], 
+   "cum_mbh": 150.0, 
+   "family": "Elbow - Generic", 
+   "id": "3642647", 
+   "is_elbow": true, 
+   "is_gas_fixture": false, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fitting", 
+   "load_mbh": 0.0, 
+   "name": "", 
+   "phase": "New Construction", 
+   "xyz": [
+    174.0, 
+    293.0, 
+    5.0
+   ], 
+   "zone": 1
+  }, 
+  "3642649": {
+   "connector_count": 1, 
+   "connectors": [
+    {
+     "to": "3642644", 
+     "xyz": [
+      212.0, 
+      293.0, 
+      5.0
+     ]
+    }
+   ], 
+   "cum_mbh": 150.0, 
+   "family": "RJA- Gas Equipment Cap", 
+   "id": "3642649", 
+   "is_elbow": false, 
+   "is_gas_fixture": true, 
+   "is_midstream_prv": false, 
+   "is_new": true, 
+   "is_prv": false, 
+   "is_tee": false, 
+   "is_transition": false, 
+   "kind": "fixture", 
+   "load_mbh": 150.0, 
+   "name": "RTU-1", 
+   "phase": "New Construction", 
+   "xyz": [
+    212.0, 
+    293.0, 
+    5.0
+   ], 
+   "zone": 1
+  }
+ }, 
+ "non_gas_skipped": [], 
+ "origin_id": "3642631", 
+ "origin_kind": "meter", 
+ "origin_phase": "New Construction", 
+ "prv_ids": [
+  "3642640"
+ ], 
+ "read_warnings": [], 
+ "sizing": {
+  "downstream_table_id": "402.4(10)", 
+  "heat_content_btu_per_cf": 840.0, 
+  "longest_run_ft": 19.572900000000001, 
+  "table_id": "402.4(12)", 
+  "table_length_used_ft": 20.0, 
+  "zones": [
+   {
+    "label": "Meter to regulator(s)", 
+    "row_ft": 20.0, 
+    "run_ft": 19.572900000000001, 
+    "table_id": "402.4(12)"
+   }, 
+   {
+    "label": "After PRV 3642640", 
+    "row_ft": 50.0, 
+    "run_ft": 44.352100000000000, 
+    "table_id": "402.4(10)"
+   }
+  ]
+ }, 
+ "sizing_error": null, 
+ "table_id": "402.4(12)", 
+ "tapped_pipes": [], 
+ "tee_equiv_ft": 3.0, 
+ "unsized_zero_load": [], 
+ "version": 1
+}

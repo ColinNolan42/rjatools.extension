@@ -52,6 +52,7 @@ BODIES = {
     "water": sizer_dialogs._WATER_BODY,
     "gas": sizer_dialogs._GAS_BODY,
     "oneline": sizer_dialogs._GAS_BODY,
+    "gas_sizer": sizer_dialogs._GAS_BODY,
     "message": sizer_dialogs._MESSAGE_BODY,
     "performance": sizer_dialogs._PERF_BODY,
     "start": sizer_dialogs._START_BODY,
@@ -69,6 +70,7 @@ FUNCTIONS = {
     "water": ["show_water_dialog", "_init_project", "_init_recirc"],
     "gas": ["show_gas_picker", "_gas_picker"],
     "oneline": ["show_oneline_picker", "_gas_picker"],
+    "gas_sizer": ["show_gas_sizer_picker", "_gas_picker"],
     "message": ["show_message"],
     "performance": ["show_water_performance_dialog", "_init_project",
                     "_init_recirc"],
@@ -344,12 +346,41 @@ class TestGasOutputs(unittest.TestCase):
         self.assertTrue(names.index("pnl_outputs") < names.index("exp_ref"))
         self.assertTrue(names.index("pnl_prv") < names.index("pnl_outputs"))
 
-    def test_shown_and_returned_for_oneline_only(self):
+    def test_shown_and_returned_for_oneline_and_sizer(self):
         picker = self._func("sizer_dialogs.py", "def _gas_picker(")
-        self.assertIn("if oneline:", picker)
+        self.assertIn("outputs = oneline or sizer", picker)
+        self.assertIn("if outputs:", picker)
         self.assertIn("pnl_outputs.Visibility = Visibility.Visible", picker)
         self.assertIn('"developed_length_breakdown"', picker)
-        self.assertIn("if oneline else False", picker)
+        self.assertIn("if outputs else False", picker)
+
+    def test_gas_sizer_draw_box(self):
+        """Gas Sizer (2026-12-02): Draw One-Line diagram ticked, shown in
+        "sizer" mode only, before the breakdown, which greys without it."""
+        boxes = dict((e.get(X_NAME), e) for e in self._root().iter()
+                     if e.get(X_NAME))
+        draw = boxes["cb_draw_oneline"]
+        self.assertEqual(draw.get("IsChecked"), "True")
+        self.assertEqual(draw.get("Visibility"), "Collapsed")
+        self.assertEqual(draw.get("Content"), "Draw One-Line diagram")
+        names = [e.get(X_NAME) for e in self._root().iter() if e.get(X_NAME)]
+        self.assertTrue(names.index("cb_draw_oneline")
+                        < names.index("cb_breakdown"))
+        picker = self._func("sizer_dialogs.py", "def _gas_picker(")
+        self.assertIn("cb_draw_oneline.Visibility = Visibility.Visible",
+                      picker)
+        self.assertIn("cb_breakdown.IsEnabled = on", picker)
+        self.assertIn('"draw_oneline"', picker)
+        self.assertIn("sizing_engine.gas_sizer_basis_rows()", picker)
+        wrap = self._func("ui_helpers.py", "def show_gas_sizer_dialog(")
+        self.assertIn('choice["draw_oneline"] = True', wrap)
+        self.assertIn("show_gas_sizer_picker", wrap)
+
+    def test_gas_sizer_basis_states_the_rules(self):
+        rows = dict(sizing_engine.gas_sizer_basis_rows())
+        self.assertIn("stops the run", rows["Loads"])
+        self.assertIn("x 1000", rows["Total flow"])
+        self.assertIn("Developed length", rows)
 
     def test_fallback_has_the_box_for_oneline_only(self):
         root = ET.fromstring(ui_helpers._PICKER_XAML)
@@ -371,7 +402,8 @@ class TestGasOutputs(unittest.TestCase):
     def test_size_gas_script_does_not_read_the_flag(self):
         base = os.path.join(self.HERE, "..", "Developer Tools.tab")
         flag = "developed_length_breakdown"
-        seen_oneline = False
+        # no button script reads it: Gas Sizer reads it in lib/gas_run.py
+        # (the One-Line button was removed, Colin 2026-12-02)
         for root, _d, files in os.walk(base):
             for fn in files:
                 if fn != "script.py":
@@ -381,10 +413,7 @@ class TestGasOutputs(unittest.TestCase):
                     text = f.read().decode("latin-1")
                 finally:
                     f.close()
-                is_oneline = "One-Line.pushbutton" in root
-                seen_oneline = seen_oneline or is_oneline
-                self.assertEqual(flag in text, is_oneline, root)
-        self.assertTrue(seen_oneline)
+                self.assertNotIn(flag, text, root)
 
 
 class TestSizeDuctLimitsGrid(unittest.TestCase):

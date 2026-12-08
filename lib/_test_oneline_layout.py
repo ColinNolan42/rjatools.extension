@@ -425,7 +425,7 @@ class ForcedCollision(unittest.TestCase):
         self.assertTrue(out["log"], "expected a stretch or a row move")
 
 
-EXISTING_LABEL = '2"G, 60' + "'"
+EXISTING_LABEL = '(E) 2"G, 60' + "'"
 
 
 class TieIn(unittest.TestCase):
@@ -525,6 +525,159 @@ class NodeLineStyle(unittest.TestCase):
         self.assertEqual([p["new"] for p in
                           L._Engine(sch)._node_lines(-5, 0, 0.0, 0, 1)],
                          [True])
+
+
+class MultiStorySplit(unittest.TestCase):
+    """G20 five story bench (2026-12-02): a riser with a tee at each floor,
+    floors 1, 2 and 4 split at a sub-tee into two units. The first floor
+    branch was blocked by the second floor's units (moved a row down into
+    the band below) and the search never moved the riser subtree, so the
+    layout failed. junction() now retries with the riser leg pushed right
+    (Colin approved, 2026-12-02)."""
+
+    _hang = Benches._hang
+
+    def _find(self, br, nid):
+        e = br["end"]
+        if str(e["node_id"]) == str(nid):
+            return br
+        if e["type"] == "junction":
+            for l in [e["run"]] + list(e["taps"]):
+                r = self._find(l, nid)
+                if r:
+                    return r
+        return None
+
+    def test_g20_lays_out(self):
+        snap = _load("oneline_g20.json")
+        sch = S.build(snap)
+        calls = [0]
+        orig = L._Engine.fits
+
+        def counting(eng, new, occ):
+            calls[0] += 1
+            return orig(eng, new, occ)
+        L._Engine.fits = counting
+        try:
+            out = L.layout(sch, notes=gas_labels.notes_lines(
+                snap["table_id"], 1379.0, snap["longest_run_ft"]))
+        finally:
+            L._Engine.fits = orig
+        self.assertFalse(L.failed(out["log"]), out["log"])
+        self.assertEqual(L.all_clashes(out["prims"]), [])
+        self.assertLess(calls[0], L.MAX_CHECKS // 10)
+        self.assertTrue(any(l.startswith("branch pushed") for l in out["log"]))
+        for name in ("WH-1", "UH-1", "F-2", "WH-2", "F-3", "F-4", "F-6", "F-5"):
+            self.assertEqual(self._hang(sch, out, name), "down", name)
+        for name in ("RTU-1", "RTU-2", "RTU-3"):
+            self.assertEqual(self._hang(sch, out, name), "up", name)
+
+    def test_every_split_combination_lays_out(self):
+        # first floor plus second floor split was the failing pair
+        import copy
+        import itertools
+        base = S.build(_load("oneline_g20.json"))
+        splits = (3646713, 3646719, 3646685)
+        for k in range(0, 4):
+            for keep in itertools.combinations(splits, k):
+                sch = copy.deepcopy(base)
+                for j in splits:
+                    if j not in keep:
+                        br = self._find(sch["root"], j)
+                        br["end"] = br["end"]["run"]["end"]
+                out = L.layout(sch, notes=["NOTE"] * 7)
+                self.assertFalse(L.failed(out["log"]), keep)
+                self.assertEqual(L.all_clashes(out["prims"]), [], keep)
+
+
+class BenchLayoutFixes(unittest.TestCase):
+    """Gas benches G11 to G14 (2026-12-02, Colin approved the fixes).
+    Mid stream PRV on a Segment before the last (G13-MC, G13C-MB, G13C-MC,
+    G14-MB): the valve and label did not fit the short piece after the
+    meter riser and only the last Segment could stretch, so every try
+    clashed; header() now widens that Segment. G11C: a tap header moved off
+    its row was only tried below, where the main run could not pass; it is
+    now tried on the other side too, before pushing further."""
+
+    PRV_BENCHES = ("oneline_g13_mc.json", "oneline_g13c_mb.json",
+                   "oneline_g13c_mc.json", "oneline_g14_mb.json")
+
+    def _lay(self, name):
+        snap = _load(name)
+        calls = [0]
+        orig = L._Engine.fits
+
+        def counting(eng, new, occ):
+            calls[0] += 1
+            return orig(eng, new, occ)
+        L._Engine.fits = counting
+        try:
+            out = L.layout(S.build(snap), notes=["NOTE"] * 7)
+        finally:
+            L._Engine.fits = orig
+        return out, calls[0]
+
+    def test_mid_stream_prv_benches_lay_out(self):
+        for name in self.PRV_BENCHES:
+            out, checks = self._lay(name)
+            self.assertFalse(L.failed(out["log"]), name)
+            self.assertEqual(L.all_clashes(out["prims"]), [], name)
+            self.assertLess(checks, L.MAX_CHECKS // 10, name)
+            self.assertTrue(_of(out, t="symbol", role="prv"), name)
+
+    def test_g9c_master_run_moves_off_the_row(self):
+        # G9C (2026-12-02): the house line tee splits two tenants, each with
+        # a water heater drop and a roof unit, so tenant 3's drop crossed
+        # the run to tenant 4 at every stretch (LAYOUT FAILED, 20 s in
+        # Revit). The run now leaves the tee for a row of its own.
+        out, checks = self._lay("oneline_g9c_master.json")
+        self.assertFalse(L.failed(out["log"]))
+        self.assertEqual(L.all_clashes(out["prims"]), [])
+        self.assertIn("run moved off the row at junction 3623735",
+                      out["log"])
+        self.assertEqual(len(_of(out, t="symbol", role="prv")), 6)
+        self.assertLess(checks, 2000)
+
+    def test_g11c_lays_out_well_inside_the_budget(self):
+        out, checks = self._lay("oneline_g11c.json")
+        self.assertFalse(L.failed(out["log"]))
+        self.assertEqual(L.all_clashes(out["prims"]), [])
+        self.assertLess(checks, 500)
+
+
+class MidStreamPrvBetweenLabels(unittest.TestCase):
+    """G4 (Colin, 2026-12-02): the mid stream PRV is drawn between the
+    upstream label and the downstream label (1"G 39', PRV, 2"G 30'). It
+    used to sit near the start of the upstream Segment, ahead of its
+    label, so the 1 in. pipe read as downstream of the regulator."""
+
+    def test_prv_sits_between_its_two_labels(self):
+        s = _snap([(1, "meter", [0, 0, 9]), (2, "tee", [30, 0, 9]),
+                   (3, "fitting", [60, 0, 9],
+                    {"is_prv": True, "is_midstream_prv": True}),
+                   (4, "tee", [80, 0, 9]),
+                   (5, "fixture", [120, 0, 9],
+                    {"name": "UH-B1", "load_mbh": 400.0}),
+                   (6, "fixture", [30, -10, 9],
+                    {"name": "UH-A2", "load_mbh": 250.0}),
+                   (7, "fixture", [80, -10, 9],
+                    {"name": "UH-B3", "load_mbh": 400.0})],
+                  [(10, 1, 2, 30.0, "1-1/4", 1050.0),
+                   (11, 2, 3, 30.0, "1", 800.0),
+                   (12, 3, 4, 20.0, "2", 800.0),
+                   (13, 4, 5, 40.0, "1-1/2", 400.0),
+                   (14, 2, 6, 10.0, "3/4", 250.0),
+                   (15, 4, 7, 10.0, "1-1/2", 400.0)],
+                  path=[1, 10, 2, 11, 3, 12, 4, 13, 5], run=120.0)
+        out = L.layout(S.build(s), notes=["NOTE"] * 7)
+        self.assertFalse(L.failed(out["log"]))
+        self.assertEqual(L.all_clashes(out["prims"]), [])
+        prv = [p for p in out["prims"] if p["t"] == "symbol"
+               and p.get("role") == "prv" and str(p.get("node")) == "3"][0]
+        lab = dict((p["lines"][0], p["box"]) for p in out["prims"]
+                   if p["t"] == "text" and p.get("role") == "seg")
+        self.assertLess(lab["1\"G, 30'"][2], prv["box"][0])
+        self.assertGreater(lab["2\"G, 23'"][0], prv["box"][2])
 
 
 if __name__ == "__main__":

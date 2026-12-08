@@ -318,6 +318,45 @@ def _snap(nodes, edges, children=None, path=None, run=0.0):
 
 class Synthetic(unittest.TestCase):
 
+    def test_breakdown_names_the_mid_stream_prv(self):
+        # G4 / G5C 2026-12-02: the break at a mid stream PRV read REDUCER
+        def run(kw):
+            s = _snap([(1, "meter", [0, 0, 0]), (2, "fitting", [10, 0, 0], kw),
+                       (3, "fixture", [20, 0, 0],
+                        {"name": "RTU-1", "load_mbh": 100.0})],
+                      [(10, 1, 2, 9.8, "2", 100.0),
+                       (11, 2, 3, 9.7, "1-1/2", 100.0)],
+                      path=[1, 10, 2, 11, 3], run=19.5)
+            b = S.developed_breakdown(S.build(s), longest_run_ft=19.5)
+            return [x["item"] for x in b["segments"]]
+        self.assertEqual(run({"is_prv": True, "is_midstream_prv": True}),
+                         ['METER TO PRV, 2"G', 'PRV TO RTU-1, 1-1/2"G'])
+        self.assertEqual(run({"is_transition": True}),
+                         ['METER TO REDUCER, 2"G', 'REDUCER TO RTU-1, 1-1/2"G'])
+
+    def test_regulator_on_the_meter_segment_has_no_label(self):
+        # G13-MA (Colin, 2026-12-02): no pipe between the meter and the
+        # regulator; the empty Segment drew "0'" and read as a 0 ft pipe
+        s = _snap([(1, "meter", [0, 0, 0]),
+                   (2, "fitting", [0.5, 0, 0],
+                    {"is_prv": True, "is_midstream_prv": True}),
+                   (3, "fixture", [20, 0, 0],
+                    {"name": "RTU-1", "load_mbh": 400.0})],
+                  [(11, 2, 3, 19.5, "1-1/4", 400.0)],
+                  children={"1": [2]}, path=[1, 2, 11, 3], run=19.5)
+        sch = S.build(s)
+        segs = list(sch["segments"].values())
+        empty = [x for x in segs if not x["eids"]]
+        self.assertEqual(len(empty), 1)
+        self.assertEqual(empty[0]["label"], [])
+        piped = [x for x in segs if x["eids"]]
+        self.assertTrue(piped[0]["label"][0].startswith('1-1/4"G'))
+        import oneline_layout as L
+        out = L.layout(sch)
+        self.assertFalse(L.failed(out["log"]))
+        texts = [q["lines"] for q in out["prims"] if q["t"] == "text"]
+        self.assertNotIn(["0'", "400 MBH"], texts)
+
     def test_size_change_mid_run_splits(self):
         # meter 1 -> coupling 2 -> fixture 3; pipe 2" then 1-1/2"
         s = _snap([(1, "meter", [0, 0, 0]),
@@ -415,8 +454,13 @@ class Synthetic(unittest.TestCase):
                    (3, "fixture", [40, 0, 0], {"name": "RTU-1", "load_mbh": 100.0})],
                   [(10, 1, 2, 10.0, "1", 100.0), (11, 2, 3, 30.0, "1", 100.0)])
         sch = S.build(s)
-        seg = sch["segments"][sch["root"]["segments"][0]]
-        self.assertEqual([v["kind"] for v in seg["valves"]], ["prv"])
+        # the mid stream PRV is the zone boundary: the run splits there
+        # and the PRV starts the downstream Segment, even at the same size,
+        # so it is drawn between the two labels (G4, Colin 2026-12-02)
+        segs = [sch["segments"][i] for i in sch["root"]["segments"]]
+        self.assertEqual([[v["kind"] for v in g["valves"]] for g in segs],
+                         [[], ["prv"]])
+        self.assertEqual(segs[1]["start_node"], 2)
         self.assertIsNone(sch["root"]["end"]["modeled_prv_id"])
 
     def test_isolation_valve_recorded(self):
@@ -455,6 +499,7 @@ class Synthetic(unittest.TestCase):
         s["edges"]["10"]["is_new"] = True
         seg = S.build(s)["segments"]["S1"]
         self.assertFalse(seg["is_existing"])
+        self.assertFalse(seg["label"][0].startswith("(E)"))
 
     def test_existing_phase_pipe_is_existing(self):
         s = self._phased()
@@ -462,6 +507,7 @@ class Synthetic(unittest.TestCase):
         s["origin_phase"] = "New Construction"     # meter phase is ignored
         seg = S.build(s)["segments"]["S1"]
         self.assertTrue(seg["is_existing"])
+        self.assertTrue(seg["label"][0].startswith("(E) "))
 
     # --- review n2: label shows Size Gas's name when the diameter matches ---
     def test_csst_label_uses_required_name(self):

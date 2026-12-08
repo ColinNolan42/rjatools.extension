@@ -10,7 +10,6 @@
 # =============================================================================
 
 PARAM_GAS_LOAD_MBH      = "GAS_LOAD_MBH"       # Number. Gas load in MBH. Instance parameter.
-PARAM_IS_GAS_FIXTURE    = "IS_GAS_FIXTURE"      # Yes/No. Identifies load-bearing terminal nodes.
 PARAM_FIXTURE_NAME      = "FIXTURE_NAME"        # Text. Equipment tag for one-line diagram labels.
 
 # Pressure regulating valves carry NO custom parameters. A PRV is auto-detected

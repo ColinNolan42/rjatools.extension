@@ -107,6 +107,45 @@ class TestCellsAgainstPdf(unittest.TestCase):
                                  "%s %d ft column %d" % (tid, length, col))
 
 
+class TestPopupText(unittest.TestCase):
+    """G8-1 and G8-2 popups (Colin, 2026-12-02)."""
+
+    def test_max_row_two_decimals(self):
+        with self.assertRaises(ValueError) as cm:
+            gas_tables.get_capacity("402.4(15)", 314.745833333, "EHD-13")
+        self.assertEqual(str(cm.exception),
+                         "The longest run, 314.75 ft, is past the maximum row "
+                         "of 300 ft in Table 402.4(15). Engineering "
+                         "calculations per IFGC A104 are required.")
+
+    def test_capacity_errors_grouped(self):
+        import sizing_engine
+        sizes = gas_tables.get_table("402.4(9)")["pipe_sizes_nominal"]
+        big = sizing_engine._largest_size("402.4(9)", 206.88, sizes)
+        self.assertEqual(big, ("2 K&L", 612))
+        errs = [{"pipe_id": i, "demand": "520.0 MBH (619.0 CFH)",
+                 "row_ft": 250.0, "table_id": "402.4(9)", "largest": big,
+                 "units": "CFH"} for i in (11, 12, 13)]
+        text = sizing_engine.capacity_error_text(errs)
+        self.assertEqual(text.splitlines()[0],
+                         "520.0 MBH (619.0 CFH) is more than the largest "
+                         "pipe on Table 402.4(9) at the 250 ft row (2 K&L, "
+                         "612 CFH). Pipes 11, 12, 13.")
+        self.assertEqual(text.count("is more than"), 1)
+        self.assertIn("size per IFGC A104", text)
+
+
+class TestMinimumNote(unittest.TestCase):
+    """G14-MA (Colin, 2026-12-02): CTS has no 3/4 size."""
+
+    def test_names_the_size_when_not_three_quarter(self):
+        self.assertEqual(sizing_engine.minimum_note("3/4 K&L"),
+                         'upsized to 3/4" firm minimum')
+        self.assertEqual(sizing_engine.minimum_note("1 CTS"),
+                         'upsized to 1 CTS, the smallest size at or above '
+                         'the 3/4" firm minimum')
+
+
 class TestSizeLabels(unittest.TestCase):
 
     def test_copper_labels_and_ids(self):

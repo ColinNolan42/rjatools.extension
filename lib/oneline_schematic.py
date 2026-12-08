@@ -32,7 +32,11 @@ Rules (plan section 3.2, Colin 2026-11-18):
    ever copied to another Segment (fixes items 1 and 2).
 2. A Segment also splits where the pipe size changes, so it has one size.
 3. length_ft = pipe + 5 ft per elbow passed + 3 ft per tee passed (Colin,
-   2026-11-19; the length inside a fitting is not added). A tee's 3 ft goes
+   2026-11-19; the length inside an elbow or tee is not added). A reducer
+   (transition) adds its own length as pipe (pipe_ft, Colin 2026-12-07),
+   on the Segment it is walked into; where the size changes AT the reducer
+   (a reducer between two pipes) it goes on the downstream Segment. So a
+   reducer at a tee sits with the pipe on its non-tee side. A tee's 3 ft goes
    on the Segment that ARRIVES at the tee: every path through the tee, straight
    on or into a branch, passes that Segment once, and each outgoing leg
    starts a new Segment, so it counts once. Same hop rule as
@@ -156,6 +160,15 @@ def label_size(edge):
     return edge.get("size")
 
 
+def transition_ft(node):
+    """A reducer's own length, counted as pipe (pipe_graph
+    transition_length_ft, Colin 2026-12-07). 0.0 for any other node or an
+    older snapshot without the key."""
+    if not node.get("is_transition"):
+        return 0.0
+    return float(node.get("transition_ft") or 0.0)
+
+
 def _valve_kind(node):
     if node.get("is_prv"):
         return "prv"
@@ -211,7 +224,12 @@ class _Builder(object):
             seg["on_longest"] = (seg["start_node"] in g.path and
                                  end_node in g.path)
         seg["label"] = gas_labels.segment_label(seg["size"], seg["length_ft"],
-                                                seg["mbh"])
+                                                seg["mbh"],
+                                                seg.get("is_existing"))
+        if not seg["eids"]:
+            # no pipe: a regulator joined straight to the meter (G13-MA,
+            # Colin 2026-12-02); a "0'" label read as a 0 ft pipe
+            seg["label"] = []
 
     def _leg_dir(self, jid, hop):
         """Direction of a leg leaving junction jid, from a point at least
@@ -295,6 +313,9 @@ class _Builder(object):
                 return br
             visited.add(y)
             node = g.node(y)
+            # a reducer's length is pipe; it joins this Segment unless the
+            # size changes at the reducer (then the downstream one, below)
+            reducer_ft = transition_ft(node)
             if node.get("is_elbow"):
                 seg["elbows"] += 1
             # The tee's 3 ft lands on the Segment arriving at it (see rule 3).
@@ -308,11 +329,13 @@ class _Builder(object):
 
             legs = g.legs(y)
             if not legs:
+                seg["pipe_ft"] += reducer_ft
                 self._close(seg, y)
                 br["end"] = self._terminal(y, "open")
                 self.warnings.append("Open end at element {0}".format(y))
                 return br
             if len(legs) > 1:
+                seg["pipe_ft"] += reducer_ft
                 self._close(seg, y)
                 br["end"] = self._junction(y, seg)
                 return br
@@ -321,9 +344,25 @@ class _Builder(object):
             if node.get("xyz"):
                 seg["trail"].append(node["xyz"])
             vk = _valve_kind(node)
+            midstream = bool(node.get("is_midstream_prv"))
+            if vk == "prv" and midstream:
+                # A mid stream PRV is the zone boundary: the Segment ends at
+                # it and the next one starts with it, so the diagram reads
+                # upstream label, PRV, downstream label. Valves are drawn
+                # near the start of their Segment, so a PRV kept on the
+                # upstream Segment sat ahead of that Segment's label (G4,
+                # Colin 2026-12-02).
+                self._close(seg, y)
+                seg = self._new_seg(y, kind)
+                br["segments"].append(seg["id"])
+                seg["valves"].append({"kind": vk, "node_id": y,
+                                      "midstream": True})
+                prev = y
+                hop = legs[0]
+                continue
             if vk:
                 seg["valves"].append({"kind": vk, "node_id": y,
-                                      "midstream": bool(node.get("is_midstream_prv"))})
+                                      "midstream": midstream})
             nxt = legs[0]
             if nxt[0] == "edge":
                 nsize = label_size(g.edge(nxt[1]))
@@ -332,9 +371,11 @@ class _Builder(object):
                     self._close(seg, y)
                     seg = self._new_seg(y, kind)
                     br["segments"].append(seg["id"])
+                    seg["pipe_ft"] += reducer_ft
                     prev = y
                     hop = nxt
                     continue
+            seg["pipe_ft"] += reducer_ft
             seg["node_ids"].append(y)
             prev = y
             hop = nxt
@@ -344,19 +385,24 @@ class _Builder(object):
         n = g.node(nid)
         name = (n.get("name") or "").strip()
         mbh = float(n.get("load_mbh") or 0.0)
+        # an existing phase cap is labelled (E) (Colin, 2026-12-07), by the
+        # same is_new rule as existing pipe; None (no doc, older snapshot)
+        # is not marked
+        existing = n.get("is_new") is False
         if forced == "open":
             kind = "open"
             label = []
         elif gas_labels.is_future_name(name):
             kind = "cap"
-            label = gas_labels.cap_label(name, mbh)
+            label = gas_labels.cap_label(name, mbh, existing)
         else:
             kind = "equipment"
-            label = gas_labels.fixture_label(name, mbh)
+            label = gas_labels.fixture_label(name, mbh, existing)
         return {"type": "terminal", "node_id": nid, "xyz": n.get("xyz"),
                 "kind": kind, "name": name, "mbh": mbh, "label": label,
                 "inline": False, "equipment_prv": kind == "equipment",
-                "modeled_prv_id": None}
+                "modeled_prv_id": None,
+                "ref_level_elev": n.get("ref_level_elev")}
 
     def _junction(self, jid, in_seg):
         g = self.g
@@ -486,7 +532,7 @@ def build(snap):
         existing = dict(existing)
         existing["label"] = gas_labels.segment_label(
             existing.get("size_nominal"), existing.get("length_ft"),
-            float(existing.get("load_mbh") or 0.0) + root_mbh)
+            float(existing.get("load_mbh") or 0.0) + root_mbh, True)
     sch = {"origin": origin, "root": root, "segments": b.segments,
            "origin_kind": snap.get("origin_kind") or "meter",
            "existing": existing,
@@ -560,12 +606,16 @@ def _balance_trunk_labels(sch):
         if seg is None:
             # the existing run keeps its MBH line, only the length changes
             ex["label_ft"] = n
-            ex["label"] = [gas_labels.pipe_label(ex.get("size_nominal"), n),
+            ex["label"] = [gas_labels.pipe_label(ex.get("size_nominal"), n,
+                                                 True),
                            ex["label"][1]]
+        elif not seg["eids"]:
+            seg["label_ft"] = n
         else:
             seg["label_ft"] = n
             seg["label"] = gas_labels.segment_label(seg["size"], n,
-                                                    seg["mbh"])
+                                                    seg["mbh"],
+                                                    seg.get("is_existing"))
 
 
 # ---------------------------------------------------------------------------
@@ -700,16 +750,25 @@ def developed_breakdown(sch, longest_run_ft=None, elbow_ft=None,
 
     # a name per trunk end node; repeats are numbered (TEE 1, TEE 2)
     kinds = []
-    for s in trunk:
+    for i, s in enumerate(trunk):
         nm = names.get(s["end_node"])
-        kinds.append(nm if nm else "REDUCER")
+        if not nm:
+            # a break that is not a tee or an outlet: the mid stream PRV
+            # when it sits at this break (end of this Segment or start of
+            # the next), else a size change (G4, G5C 2026-12-02)
+            nxt = trunk[i + 1] if i + 1 < len(trunk) else None
+            near = list(s.get("valves") or [])[-1:] + (
+                list(nxt.get("valves") or [])[:1] if nxt else [])
+            nm = ("PRV" if any(v.get("kind") == "prv" and v.get("midstream")
+                               for v in near) else "REDUCER")
+        kinds.append(nm)
     totals = {}
     for k in kinds:
         totals[k] = totals.get(k, 0) + 1
     seen = {}
     labels = []
     for k in kinds:
-        if k in ("TEE", "REDUCER") and totals[k] > 1:
+        if k in ("TEE", "REDUCER", "PRV") and totals[k] > 1:
             seen[k] = seen.get(k, 0) + 1
             labels.append("{0} {1}".format(k, seen[k]))
         else:

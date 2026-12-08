@@ -404,7 +404,7 @@ def _build_zone_contexts(graph, table_id, downstream_table_id, overall_run_ft):
             raise ValueError(
                 "{}: no fixture found downstream, so there is no run to "
                 "size. Check that its gas appliances are connected and have "
-                "IS_GAS_FIXTURE = Yes.".format(label))
+                "GAS_LOAD_MBH.".format(label))
         try:
             row_ft, _ = gas_tables.get_length_row(this_table, run_ft)
         except ValueError as e:
@@ -418,6 +418,56 @@ def _build_zone_contexts(graph, table_id, downstream_table_id, overall_run_ft):
             "farthest_name": run.get("farthest_fixture_name", ""),
         }
     return contexts
+
+
+def _largest_size(table_id, run_ft, sizes):
+    """(size, capacity) of the largest size the table lists at this run, or
+    None."""
+    for size in reversed(list(sizes)):
+        try:
+            return size, gas_tables.get_capacity(table_id, run_ft, size)
+        except ValueError:
+            continue
+    return None
+
+
+def minimum_note(selected):
+    """The note on a pipe raised to the firm 3/4 in. minimum. A table with
+    no 3/4 size (CTS: 1/2, 1) names the size it went to (Colin, 2026-12-02,
+    G14-MA: a 1 CTS pipe read "upsized to 3/4\" firm minimum")."""
+    if abs(NOMINAL_TO_INCHES.get(selected, 0.0) - MIN_PIPE_INCHES) < 1e-6:
+        return "upsized to 3/4\" firm minimum"
+    return ("upsized to {0}, the smallest size at or above the 3/4\" firm "
+            "minimum".format(selected))
+
+
+def capacity_error_text(errors):
+    """One line per demand and table limit, with the pipes that carry it
+    (Colin, 2026-12-02, G8-1: six identical lines for one main), then what
+    to do."""
+    groups = []
+    seen = {}
+    for e in errors:
+        key = (e["demand"], e["row_ft"], e["table_id"])
+        if key not in seen:
+            seen[key] = len(groups)
+            groups.append((e, []))
+        groups[seen[key]][1].append(str(e["pipe_id"]))
+    lines = []
+    for e, ids in groups:
+        big = e.get("largest")
+        limit = ""
+        if big:
+            limit = " ({0}, {1:g} {2})".format(
+                big[0], float(big[1]), e.get("units") or "CFH")
+        lines.append(
+            "{0} is more than the largest pipe on Table {1} at the {2:.0f} ft "
+            "row{3}. Pipe{4} {5}.".format(
+                e["demand"], e["table_id"], e["row_ft"], limit,
+                "s" if len(ids) > 1 else "", ", ".join(ids)))
+    lines.append("")
+    lines.append("Use a higher pressure table, or size per IFGC A104.")
+    return "\n".join(lines)
 
 
 def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
@@ -511,8 +561,12 @@ def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
 
     longest_run_ft = graph.longest_run["total_length_feet"]
     if longest_run_ft <= 0:
+        name = (graph.longest_run.get("farthest_fixture_name") or "").strip()
         raise ValueError(
-            "Longest run is 0 ft. Verify meter connection and traversal.")
+            "The longest run is 0 ft: {0} is connected straight to the meter "
+            "outlet with no pipe between them. Draw the gas pipe from the "
+            "meter to the fixture cap, then run Gas Sizer again.".format(
+                name or "the fixture"))
 
     if table_id is None:
         table_id = gas_tables.select_table(inlet_pressure_psi, pipe_material)
@@ -663,10 +717,11 @@ def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
             else:
                 demand_text = "{:.1f} MBH ({:.1f} CFH)".format(
                     float(demand_mbh), float(demand_cfh_effective))
-            sizing_errors.append(
-                "Pipe {}: demand {} exceeds max table capacity at {:.0f} ft "
-                "in Table {}.".format(
-                    edge.element_id, demand_text, float(e_row_ft), e_table_id))
+            sizing_errors.append({
+                "pipe_id": edge.element_id, "demand": demand_text,
+                "row_ft": float(e_row_ft), "table_id": e_table_id,
+                "largest": _largest_size(e_table_id, e_run_ft, e_sizes),
+                "units": e_units})
             continue
 
         selected, upsized = _apply_minimum(selected, e_sizes)
@@ -683,13 +738,11 @@ def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
             "capacity_mbh":        selected_capacity,
             "units":               e_units,
             "table_id":            e_table_id,
-            "note":                "upsized to 3/4\" firm minimum" if upsized else ""
+            "note":                minimum_note(selected) if upsized else ""
         })
 
     if sizing_errors:
-        raise ValueError(
-            "Sizing failed for {} pipe(s):\n{}".format(
-                len(sizing_errors), "\n".join(sizing_errors)))
+        raise ValueError(capacity_error_text(sizing_errors))
 
     ordered_keys = [meter_key] + sorted(
         k for k in contexts if k != meter_key)
@@ -710,6 +763,7 @@ def size_system(graph, pipe_material, inlet_pressure_psi, table_id=None,
              "run_ft":        c["run_ft"],
              "row_ft":        c["row_ft"],
              "farthest_name": c["farthest_name"],
+             "empty": bool(c.get("empty")),
              "heat_content_btu_per_cf": heat_content_for_table(
                  c["table_id"], heat_content_btu_per_cf,
                  propane_heat_content_btu_per_cf)}
@@ -795,17 +849,35 @@ def oneline_basis_rows():
     return [
         _developed_length_row(),
         _heat_content_row(),
-        ("Loads", "GAS_LOAD_MBH on each gas fixture. An unnamed or FUTURE "
-                  "cap at 0 MBH reads FUTURE CONNECTION."),
+        _loads_row(),
         _midstream_row(),
     ]
+
+
+def gas_sizer_basis_rows():
+    """The Gas Sizer basis: the sizing basis plus the loads rule and the
+    TOTAL FLOW equation of the diagram notes (2026-12-02)."""
+    return basis_of_design_rows() + [
+        _loads_row(),
+        ("Total flow", "TOTAL FLOW (CFH) = total connected load (MBH) x 1000 "
+                       "/ heat content (BTU/CF), in the One-Line notes. Not "
+                       "printed for a table in MBH."),
+    ]
+
+
+def _loads_row():
+    """The fixture rule in plain words (Colin, 2026-12-02)."""
+    return ("Loads", "GAS_LOAD_MBH and FIXTURE_NAME on each gas fixture or "
+                     "cap. A fixture or cap at 0 MBH or with no name stops "
+                     "the run. A name starting FUTURE draws a cap.")
 
 
 def _developed_length_row():
     """Developed length = longest pipe run + fitting losses (Colin,
     2026-11-20), in equation form."""
     return ("Developed length",
-            "L = sum of pipe lengths on the longest run + fitting losses. "
+            "L = sum of pipe lengths on the longest run (reducers counted "
+            "as pipe) + fitting losses. "
             "Fitting losses = ({:g} ft x elbows) + ({:g} ft x tees).".format(
                 float(shared_params.ELBOW_EQUIV_LENGTH_FT),
                 float(shared_params.TEE_EQUIV_LENGTH_FT)))
@@ -1066,8 +1138,26 @@ def fitting_target_size(node_id, graph, new_sizes, transition_ids=(),
         ValueError: an existing pipe on the fitting has no readable size.
     """
     existing_sizes = existing_sizes or {}
+    children = getattr(graph, "node_children", None) or {}
+    linked = set(children.get(node_id, []))
+    for parent, kids in children.items():
+        if node_id in kids:
+            linked.add(parent)
+    # only a tee looks through its reducers: an elbow joined to existing pipe
+    # by a reducer keeps its new pipe size
+    node = (getattr(graph, "nodes", None) or {}).get(node_id)
+    is_tee = getattr(node, "node_type", None) == "tee"
+    linked_transitions = ([n for n in linked if n in (transition_ids or ())]
+                          if is_tee else [])
 
-    def best_on(nid):
+    def existing_on(nid):
+        """(pipe id, modeled nominal) of the existing pipes touching nid."""
+        return [(edge.element_id, existing_sizes[edge.element_id])
+                for edge in graph.edges.values()
+                if nid in (edge.from_node_id, edge.to_node_id)
+                and edge.element_id in existing_sizes]
+
+    def best_on(nid, through=()):
         size, load = None, -1
         touching = []      # (pipe id, nominal) of every new and existing pipe
         has_existing = False
@@ -1083,18 +1173,22 @@ def fitting_target_size(node_id, graph, new_sizes, transition_ids=(),
                 touching.append((edge.element_id,
                                  existing_sizes[edge.element_id]))
                 has_existing = True
+        # An existing pipe joined through a reducer counts too (Colin,
+        # 2026-12-07, G17 TN): a new tee drawn smaller than the existing
+        # main it is cut into joins it through reducers, and was sized
+        # down to its branch.
+        for t in through:
+            far = existing_on(t)
+            if far:
+                touching.extend(far)
+                has_existing = True
         if size is not None and has_existing:
             size = _largest_nominal(touching, nid)
         return size, load
 
-    size, _load = best_on(node_id)
+    size, _load = best_on(node_id, linked_transitions)
     if size is not None or not transition_ids:
         return size, False
-    children = getattr(graph, "node_children", None) or {}
-    linked = set(children.get(node_id, []))
-    for parent, kids in children.items():
-        if node_id in kids:
-            linked.add(parent)
     best, best_load = None, -1
     for nid in linked:
         if nid not in transition_ids:
@@ -1211,7 +1305,7 @@ def format_sizing_output(sizing_result, graph):
 
     lines.append("=== SIZING RESULTS ===")
     lines.append("Table:         {}".format(sizing_result["table_id"]))
-    lines.append("Table row:     {} ft  (longest run {:.1f} ft rounded up)".format(
+    lines.append("Table row:     {} ft  (longest run {:.2f} ft rounded up)".format(
         sizing_result["table_length_used_ft"],
         sizing_result["longest_run_ft"]))
     lines.append("Pipe material: {}".format(sizing_result["pipe_material"]))
@@ -1221,7 +1315,7 @@ def format_sizing_output(sizing_result, graph):
             sizing_result["downstream_table_id"]))
         for z in sizing_result.get("zones", []):
             lines.append(
-                "  {}: Table {}, longest run {:.1f} ft (row {} ft), "
+                "  {}: Table {}, longest run {:.2f} ft (row {} ft), "
                 "farthest {}".format(
                     z["label"], z["table_id"], z["run_ft"], z["row_ft"],
                     z["farthest_name"] or "-"))

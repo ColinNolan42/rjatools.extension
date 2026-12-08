@@ -105,37 +105,15 @@ check("fit counts have transitions", "transitions" in fit
 text = "\n".join(str(p) for _k, p in out.log)
 check("write results printed", "Write results" in text)
 check("summary printed", "Summary" in text)
-check("three write steps ran", len(RUN_STEPS) >= 2
-      and "Pipes" in RUN_STEPS[0] and "Fittings" in RUN_STEPS[1])
 check("nothing rolled back", w["rolled_back"] == []
       and w["transaction_errors"] == [])
 
-# pipe step rolled back: stop, later steps skipped, zero pipes counted
-del RUN_STEPS[:]
-ROLL_BACK.add("Pipes")
-oc, out = _run(True, False, decisions={"presizing_warnings": "continue"})
-ROLL_BACK.clear()
-w = oc["writes"]
-check("rollback stops the run", oc["status"] == "refused"
-      and "rolled them back" in (oc["stop"] or ""))
-check("rollback named", w["rolled_back"] == ["pipe sizes"]
-      and w["pipe_transaction_error"])
-check("fittings and stubs skipped after rollback", RUN_STEPS == [
-    "RJA Tools - Size Gas Pipes"])
-check("no pipe counted after rollback", w["pipes_sized"] == 0
-      and w["written_ids"] == [] and w["approach"] is None)
-
-# fitting step rolled back: stubs skipped, step named
-del RUN_STEPS[:]
-ROLL_BACK.add("Fittings")
-oc, out = _run(True, False, decisions={"presizing_warnings": "continue"})
-ROLL_BACK.clear()
-w = oc["writes"]
-check("fitting rollback keeps status ok", oc["status"] == "ok")
-check("fitting rollback named", w["rolled_back"] == ["fittings"]
-      and any("rolled back" in t for t in w["transaction_errors"]))
-check("stubs skipped after fitting rollback",
-      not any("Stub" in n for n in RUN_STEPS))
+# The old three step write model (Pipes, Fittings, Stubs, one transaction
+# each) was replaced on main by one transaction per element inside one
+# TransactionGroup (Gas Sizer, 2026-12-02). Per element rollback and the
+# no-diagram-after-rollback rule are tested in _test_gas_sizer_flow.py and
+# _test_gas_sizing_review.py, so the step rollback cases were retired here
+# at the 2026-12-08 merge of main into headless.
 
 if FAILED:
     print("{} failed".format(len(FAILED)))

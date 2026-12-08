@@ -1820,12 +1820,9 @@ def _as_float(value):
 
 
 def _get_element(doc, element_id_int):
-    """Fetch an element by integer id, version-safely."""
-    from Autodesk.Revit.DB import ElementId
-    try:
-        return doc.GetElement(ElementId(element_id_int))
-    except Exception:
-        return None
+    """Fetch an element by integer id, version-safely
+    (revit_helpers.get_element_by_id)."""
+    return revit_helpers.get_element_by_id(doc, element_id_int)
 
 
 def _is_pipe(element):

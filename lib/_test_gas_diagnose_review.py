@@ -102,9 +102,9 @@ class ZeroLoadDataErrors(unittest.TestCase):
         self.assertIn("WH-1 (element 11)", v["data_errors"][0])
         self.assertIn("GUH-2 (element 12)", v["data_errors"][1])
         self.assertIn("not a number", v["data_errors"][1])
-        # the walk skips them, so a loaded system still sizes
-        self.assertTrue(v["ready_for_sizing"])
-        self.assertEqual(v["error_messages"], [])
+        # 2026-12-02: a data error stops Size Gas, so Diagnose agrees
+        self.assertFalse(v["ready_for_sizing"])
+        self.assertEqual(len(v["error_messages"]), 1)
 
     def test_walk_record_is_the_one_source(self):
         # item B (2026-11-20): pipe_graph records every 0 MBH fixture in
@@ -141,7 +141,7 @@ class ZeroLoadDataErrors(unittest.TestCase):
                           "kind": "zero_load", "message": "GAS_LOAD_MBH is 0"}]
         text = _format(g)
         self.assertIn("DATA ERROR  WH-1 (element 11)", text)
-        self.assertIn("DATA-ERROR-load=0", text)
+        self.assertIn("DATA-ERROR-zero_load", text)
 
 
 class _Elem(object):

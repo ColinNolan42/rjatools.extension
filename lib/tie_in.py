@@ -26,6 +26,10 @@ END_CAP      = "cap"         # connected to a one-connector fitting
 END_NEW      = "new"         # connected to new construction
 END_TEE_ON_EXISTING = "tee_on_existing"   # a new phase tee Revit placed on a
                                           # modeled existing main (n=27)
+END_REDUCER_ON_EXISTING = "reducer_on_existing"  # a new phase reducer Revit
+                                          # placed against existing pipe when
+                                          # the first new pipe was resized
+                                          # (Colin, 2026-12-07, G17-B rerun)
 
 
 def pick_upstream_end(ends):
@@ -49,6 +53,9 @@ def pick_upstream_end(ends):
         elif kind == END_TEE_ON_EXISTING:
             reason = ("it joins a new tee on the existing main (every other "
                       "connection of that tee is existing phase or open)")
+        elif kind == END_REDUCER_ON_EXISTING:
+            reason = ("it joins a new reducer whose other side is existing "
+                      "phase piping")
         else:
             reason = "it is open, the existing piping is not modeled"
         return {"status": "ok",
@@ -107,6 +114,9 @@ def resolve_new_pipe_upstream(pipe, doc, system=None):
                     kind = END_CAP
                 elif _is_tee_on_existing(neighbour, pipe, pipe_phase, doc):
                     kind = END_TEE_ON_EXISTING
+                elif _is_reducer_on_existing(neighbour, pipe, pipe_phase,
+                                             doc):
+                    kind = END_REDUCER_ON_EXISTING
         ends.append({"connector_index": c.get("connector_index"),
                      "connector_id": c.get("connector_id"),
                      "kind": kind,
@@ -321,6 +331,53 @@ def _is_tee_on_existing(neighbour, pipe, pipe_phase, doc):
     return existing > 0
 
 
+def _is_reducer_on_existing(neighbour, pipe, pipe_phase, doc):
+    """True when neighbour is a NEW phase reducer (revit_helpers.is_transition)
+    with two piping connectors whose other connection (not the picked pipe)
+    is existing phase.
+
+    Colin, 2026-12-07 (G17-B rerun): the first run sized the first new pipe
+    from 1 in. down to 3/4 in. and Revit swapped the Existing coupling at the
+    existing stub for a New Construction transition. The rerun then found new
+    construction on both ends of the pick and refused it, so a tie in could
+    never be resized. The reducer sits on the existing pipe, so it is the
+    existing side, as a new tee on the existing main is (n=27). A reducer
+    whose other side is open or new construction is not.
+    """
+    if pipe_phase is None or revit_helpers.is_pipe(neighbour):
+        return False
+    if not revit_helpers.is_transition(neighbour):
+        return False
+    pipe_id = revit_helpers.eid_int(pipe.Id)
+    nid = revit_helpers.eid_int(neighbour.Id)
+    connectors = revit_helpers.piping_connectors(
+        revit_helpers.get_connectors(neighbour), nid)
+    if len(connectors) != 2:
+        return False
+    for c in connectors:
+        other_id = c.get("connected_element_id")
+        if other_id == pipe_id:
+            continue
+        if not c.get("is_connected") or other_id is None:
+            revit_helpers._log_entry(
+                "INFO", "_is_reducer_on_existing", nid,
+                "Other side open: NOT a reducer on existing piping.")
+            return False
+        other = revit_helpers.get_element_by_id(doc, other_id)
+        phase = (revit_helpers.get_created_phase_id(other)
+                 if other is not None else None)
+        on_existing = phase is not None and phase != pipe_phase
+        revit_helpers._log_entry(
+            "INFO", "_is_reducer_on_existing", nid,
+            "Other side {} is {}: {}.".format(
+                other_id, "existing phase" if on_existing else
+                "new construction or unreadable",
+                "reducer on existing piping" if on_existing else
+                "NOT a reducer on existing piping"))
+        return on_existing
+    return False
+
+
 def _is_cap(element):
     """A pipe cap: a one-connector pipe fitting that is not a load.
 
@@ -339,10 +396,15 @@ def _is_cap(element):
         return False
     if not category or "Fitting" not in category:
         return False
-    for name in (shared_params.PARAM_IS_GAS_FIXTURE,
-                 shared_params.PARAM_IS_WATER_FIXTURE):
-        if revit_helpers.get_parameter_value(element, name):
-            return False
+    # A one connector element carrying GAS_LOAD_MBH, blank or not, is a gas
+    # fixture (pipe_graph.has_gas_load_param, the rule since 2026-12-02); a
+    # water fixture carries IS_WATER_FIXTURE.
+    if revit_helpers.has_instance_or_type_parameter(
+            element, shared_params.PARAM_GAS_LOAD_MBH):
+        return False
+    if revit_helpers.get_parameter_value(
+            element, shared_params.PARAM_IS_WATER_FIXTURE):
+        return False
     # Piping connectors only (n=30): an electrical connector never makes a
     # one-connector cap look like a two-connector fitting.
     return len(revit_helpers.piping_connectors(
