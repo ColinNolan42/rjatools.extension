@@ -742,10 +742,14 @@ class _Engine(object):
                     # Segment label (Colin, 2026-11-19)
                     prims.append(self._valve_label(sym, rot, ay,
                                                    gas_labels.ANSUL_LABEL))
+            # a valve on existing pipe is drawn thin like the pipe (Colin,
+            # 2026-12-21)
+            sym["new"] = new
             prims.append(sym)
             t += VALVE_PITCH_FT
         for dist, half, prim in end_inserts or []:
             cuts.append((n - dist, half))
+            prim.setdefault("new", new)
             prims.append(prim)
         # line pieces, the last one cut around its symbols
         for pc in pieces[:-1]:
@@ -882,6 +886,10 @@ class _Engine(object):
             if i == len(segs) - 1 and end["type"] == "terminal":
                 inserts, extra = self._terminal_inserts(
                     end, end_xy[0], end_xy[1], end_dir[0], end_dir[1])
+                # the equipment or cap symbol takes the pipe into it
+                for p in extra:
+                    if p["t"] == "symbol":
+                        p.setdefault("new", not seg.get("is_existing"))
                 prims += extra
             prims += self._seg_prims(seg, pts_list[i], inserts,
                                      start_trim if i == 0 else 0.0)
@@ -1207,14 +1215,18 @@ def layout(sch, notes=None, origin_kind="meter"):
     my = eng.y_equip(oz)
     # meter and utility stub
     existing = sch.get("existing")
-    occ.append(_symbol("meter", 0.0, my, 0, METER_R, METER_R, sch["origin"]))
+    meter = _symbol("meter", 0.0, my, 0, METER_R, METER_R, sch["origin"])
+    meter["new"] = not existing
+    occ.append(meter)
     ux1 = -(METER_R + UTILITY_RUN_FT)
     # at a tie in the meter and its service are existing: thin, like the
-    # existing piping (Colin, 2026-11-18)
+    # existing piping (Colin, 2026-11-18; the meter too, 2026-12-21)
     occ.append(_line(-METER_R, my, ux1, my, None, new=not existing))
     occ.append(_line(ux1, my, ux1, my - UTILITY_DROP_FT, None,
                      new=not existing))
-    occ.append(_squiggle(ux1, my - UTILITY_DROP_FT))
+    sq = _squiggle(ux1, my - UTILITY_DROP_FT)
+    sq["new"] = not existing
+    occ.append(sq)
     occ.append(_text(ux1 - 1.0, my - UTILITY_DROP_FT - SQUIGGLE_HALF_W
                      - LABEL_GAP_FT, UTILITY_TEXT, "left", "utility"))
     eng.tag(occ)
@@ -1233,7 +1245,9 @@ def layout(sch, notes=None, origin_kind="meter"):
         occ.append(_text((METER_R + cx) / 2.0, my + LABEL_GAP_FT + h, lines,
                          "center", "existing"))
         occ.append(_line(cx, my, cx, my - UTILITY_DROP_FT, None, new=False))
-        occ.append(_squiggle(cx, my - UTILITY_DROP_FT))
+        sq = _squiggle(cx, my - UTILITY_DROP_FT)
+        sq["new"] = False
+        occ.append(sq)
         occ.append(_text(cx - 1.0, my - UTILITY_DROP_FT - SQUIGGLE_HALF_W
                          - LABEL_GAP_FT, gas_labels.EXISTING_APPLIANCES,
                          "left", "existing"))

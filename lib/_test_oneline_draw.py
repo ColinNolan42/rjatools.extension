@@ -8,6 +8,7 @@ Run:  python -I _test_oneline_draw.py
 """
 
 import json
+import math
 import os
 import sys
 import unittest
@@ -201,9 +202,34 @@ class Fallbacks(unittest.TestCase):
         self.assertEqual(len(D.fallback_segments({"role": "iso", "x": 0,
                                                   "y": 0, "rot": 0})), 4)
         self.assertEqual(len(D.fallback_segments({"role": "prv", "x": 0,
-                                                  "y": 0, "rot": 0})), 6)
+                                                  "y": 0, "rot": 0})), 7)
         self.assertEqual(D.fallback_segments({"role": "meter", "x": 0,
                                               "y": 0}), [])
+
+    def test_prv_reads_as_prv(self):
+        # Colin 2026-12-21: the fallback PRV is the RJA family, a V from
+        # the bowtie center to a bar with a half circle dome, not a stem
+        # and bar (read as a gate valve handwheel)
+        segs = D.fallback_segments({"role": "prv", "x": 0, "y": 0, "rot": 0})
+        self.assertIn((0.0, 0.0, -D._PRV_DOME_R, D._PRV_DOME_Y), segs)
+        self.assertIn((0.0, 0.0, D._PRV_DOME_R, D._PRV_DOME_Y), segs)
+        self.assertNotIn((0.0, 0.0, 0.0, D._VALVE_HALF_T + 0.4), segs)
+        arcs = D.fallback_arcs({"role": "prv", "x": 0, "y": 0, "rot": 0})
+        self.assertEqual(len(arcs), 1)
+        cx, cy, r, a0, a1 = arcs[0]
+        self.assertAlmostEqual(cx, 0.0)
+        self.assertAlmostEqual(cy, D._PRV_DOME_Y)
+        self.assertAlmostEqual(r, D._PRV_DOME_R)
+        self.assertAlmostEqual(a1 - a0, math.pi)
+        self.assertEqual(D.fallback_arcs({"role": "iso", "x": 0, "y": 0}), [])
+
+    def test_prv_dome_turns_with_a_drop(self):
+        # on a vertical drop (rot 90) the dome sits to the left of the pipe
+        cx, cy, r, a0, a1 = D.fallback_arcs({"role": "prv", "x": 5.0,
+                                             "y": 2.0, "rot": 90})[0]
+        self.assertAlmostEqual(cx, 5.0 - D._PRV_DOME_Y)
+        self.assertAlmostEqual(cy, 2.0)
+        self.assertAlmostEqual(a0, math.pi / 2.0)
 
     def test_text_value(self):
         self.assertEqual(D.text_value({"lines": ["RTU-1", "180 MBH"]}),
@@ -231,6 +257,33 @@ class LayoutFeedsDraw(unittest.TestCase):
         caps = [p for p in out["prims"] if p["t"] == "symbol"
                 and p["role"] == "cap"]
         self.assertTrue(caps and "ix" in caps[0])
+
+    def _g3c(self):
+        f = open(os.path.join(HERE, "_fixtures", "oneline_g3c.json"))
+        try:
+            return S.build(json.load(f))
+        finally:
+            f.close()
+
+    def test_symbols_follow_their_pipe(self):
+        # Colin 2026-12-21: valves, PRVs and equipment on existing pipe draw
+        # thin like the pipe; on new pipe, heavy as before
+        out = L.layout(self._g3c())
+        syms = [p for p in out["prims"] if p["t"] == "symbol"
+                and p["role"] not in ("squiggle",)]
+        self.assertTrue(syms)
+        self.assertTrue(all(p.get("new") is True for p in syms))
+        sch = self._g3c()
+        for seg in sch["segments"].values():
+            seg["is_existing"] = True
+        out = L.layout(sch)
+        on_pipe = [p for p in out["prims"] if p["t"] == "symbol"
+                   and p["role"] in ("prv", "iso", "ansul", "equipment",
+                                     "cap")]
+        self.assertTrue(on_pipe)
+        self.assertTrue(all(p.get("new") is False for p in on_pipe))
+        prv = [p for p in on_pipe if p["role"] == "prv"]
+        self.assertTrue(prv)
 
 
 if __name__ == "__main__":

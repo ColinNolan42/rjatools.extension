@@ -76,6 +76,10 @@ _VALVE_HALF_L = 0.98
 _VALVE_HALF_T = 0.59
 _CAP_HALF_W = 0.84
 _METER_R = 1.04
+# PRV dome: the family's V reaches its bar 0.117 in. off the pipe, 0.07 in.
+# each side, the dome a 0.07 in. radius half circle on the bar (x 100 / 12)
+_PRV_DOME_Y = 0.975
+_PRV_DOME_R = 0.583
 
 
 # ---------------------------------------------------------------------------
@@ -170,7 +174,12 @@ def fallback_segments(prim):
         L, T = _VALVE_HALF_L, _VALVE_HALF_T
         segs = [(-L, -T, -L, T), (L, -T, L, T), (-L, T, L, -T), (L, T, -L, -T)]
         if role == "prv":
-            segs += [(0.0, 0.0, 0.0, T + 0.4), (-0.4, T + 0.4, 0.4, T + 0.4)]
+            # the RJA PRV family (Colin, 2026-12-21): a V from the bowtie
+            # center up to a flat bar, the dome arc on the bar (fallback_arcs).
+            # The old stem and bar read as a gate valve handwheel.
+            segs += [(0.0, 0.0, -_PRV_DOME_R, _PRV_DOME_Y),
+                     (0.0, 0.0, _PRV_DOME_R, _PRV_DOME_Y),
+                     (-_PRV_DOME_R, _PRV_DOME_Y, _PRV_DOME_R, _PRV_DOME_Y)]
     elif role == "cap":
         segs = [(-_CAP_HALF_W, 0.0, _CAP_HALF_W, 0.0)]
     elif role == "squiggle":
@@ -178,6 +187,23 @@ def fallback_segments(prim):
     else:
         return []
     return _rot(segs, x, y, rot)
+
+
+def fallback_arcs(prim):
+    """Arcs of a fallback symbol as (cx, cy, r, a0, a1), angles in radians
+    counterclockwise from +x, after the prim's rotation. Only the PRV dome:
+    the upper half circle on the bar of the V (family geometry, read from
+    RJA - P Symbols - Pressure Regulating Valve.rfa 2026-12-21)."""
+    if prim["role"] != "prv":
+        return []
+    x = prim.get("ix", prim["x"])
+    y = prim.get("iy", prim["y"])
+    rot = prim.get("rot") or 0
+    a = math.radians(rot)
+    c, s = math.cos(a), math.sin(a)
+    cx, cy = 0.0, _PRV_DOME_Y
+    return [(x + cx * c - cy * s, y + cx * s + cy * c, _PRV_DOME_R,
+             a, a + math.pi)]
 
 
 def text_value(prim):
@@ -350,6 +376,7 @@ class _Drawer(object):
         self.border_tt_id = border_tt_id
         self.new_style = new_style
         self.existing_style = existing_style
+        self._ex_weight = None
         self.counts = {"lines": 0, "texts": 0, "symbols": 0, "fallbacks": 0,
                        "failed": 0}
         self.errors = []
@@ -403,11 +430,43 @@ class _Drawer(object):
         self.counts["texts"] += 1
         return tn
 
+    def _existing_weight(self):
+        """Projection line weight (pen number) of the existing line style,
+        for a family symbol on existing pipe. None when it cannot be read."""
+        if self._ex_weight is not None or self.existing_style is None:
+            return self._ex_weight
+        DB = _db()
+        try:
+            cat = self.existing_style.GraphicsStyleCategory
+            self._ex_weight = cat.GetLineWeight(DB.GraphicsStyleType.Projection)
+        except Exception as ex:
+            self.errors.append("existing line weight: {0}".format(ex))
+        return self._ex_weight
+
+    def _thin(self, inst):
+        """A family symbol on existing pipe drawn at the existing line
+        style's weight (Colin, 2026-12-21): a view override on the instance,
+        so the family and its other placements are untouched."""
+        DB = _db()
+        w = self._existing_weight()
+        if w is None:
+            return
+        try:
+            ogs = DB.OverrideGraphicSettings()
+            ogs.SetProjectionLineWeight(w)
+            self.view.SetElementOverrides(inst.Id, ogs)
+        except Exception as ex:
+            self.errors.append("existing symbol weight on {0}: {1}".format(
+                inst.Id, ex))
+
     def symbol(self, p):
         DB = _db()
         sym = self.syms.get(p["role"])
         x = p.get("ix", p["x"])
         y = p.get("iy", p["y"])
+        # a symbol on existing pipe matches the existing pipe (Colin,
+        # 2026-12-21); new work symbols as before
+        new = p.get("new", True)
         if sym is not None:
             inst = self.doc.Create.NewFamilyInstance(DB.XYZ(x, y, 0), sym,
                                                      self.view)
@@ -425,16 +484,20 @@ class _Drawer(object):
                     if abs(dx) > 1e-3 or abs(dy) > 1e-3:
                         DB.ElementTransformUtils.MoveElement(
                             self.doc, inst.Id, DB.XYZ(dx, dy, 0))
+            if inst is not None and not new:
+                self._thin(inst)
             self.counts["symbols"] += 1
             return
-        # fallback: drawn in the new pipe line style, Line 4 (Colin,
-        # 2026-11-20), never the default <Lines> or the thin existing style
+        # fallback: drawn in the pipe line style of the pipe it sits on, Line
+        # 4 on new work (Colin, 2026-11-20), Line 2 on existing (2026-12-21),
+        # never the default <Lines>
+        style = self.new_style if new else self.existing_style
         if p["role"] == "meter":
             for a0 in (0.0, math.pi):
                 arc = DB.Arc.Create(DB.XYZ(x, y, 0), _METER_R, a0, a0 + math.pi,
                                     DB.XYZ.BasisX, DB.XYZ.BasisY)
                 dc = self.doc.Create.NewDetailCurve(self.view, arc)
-                self._set_style(dc, self.new_style)
+                self._set_style(dc, style)
             opts = DB.TextNoteOptions(self.tt_id)
             opts.HorizontalAlignment = DB.HorizontalTextAlignment.Center
             opts.VerticalAlignment = DB.VerticalTextAlignment.Middle
@@ -442,7 +505,13 @@ class _Drawer(object):
                                opts)
         else:
             for s in fallback_segments(p):
-                self.line(s[0], s[1], s[2], s[3], new=True)
+                self.line(s[0], s[1], s[2], s[3], new=new)
+            for cx, cy, r, a0, a1 in fallback_arcs(p):
+                arc = DB.Arc.Create(DB.XYZ(cx, cy, 0), r, a0, a1,
+                                    DB.XYZ.BasisX, DB.XYZ.BasisY)
+                dc = self.doc.Create.NewDetailCurve(self.view, arc)
+                self._set_style(dc, style)
+                self.counts["lines"] += 1
         self.counts["fallbacks"] += 1
 
     def draw(self, prims):
@@ -481,8 +550,8 @@ def draw(doc, view, prims, syms, tt_id=None, new_style=None):
     if border_note and "created" not in border_note:
         d.errors.append(border_note)
     # only warn about Line 2 when something existing was drawn
-    any_existing = any(p.get("t") == "line" and not p.get("new", True)
-                       for p in prims)
+    any_existing = any(p.get("t") in ("line", "symbol") and
+                       not p.get("new", True) for p in prims)
     d.errors += style_notes(new_style is not None,
                             existing_style is not None or not any_existing,
                             d.style_failures)
