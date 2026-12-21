@@ -331,7 +331,7 @@ class TestMidstreamPrvPipeLength(unittest.TestCase):
 
     def test_straight_branch_makes_it_midstream(self):
         # PRV 3 -1 ft-> tee 8; branch A 8 ft with 3 elbows (23 ft developed
-        # incl. the tee), branch B 11 ft straight (12 ft of pipe).
+        # incl. the tee), branch B 16 ft straight (17 ft of pipe, over the 15 ft line).
         g = pipe_graph.NetworkGraph()
         g.origin_id = 1
         _node(g, 1, "meter")
@@ -347,9 +347,9 @@ class TestMidstreamPrvPipeLength(unittest.TestCase):
         _edge(g, 103, 20, 21, 2.0)
         _edge(g, 104, 21, 22, 2.0)
         _edge(g, 105, 22, 4, 2.0)
-        _edge(g, 106, 8, 5, 11.0)
+        _edge(g, 106, 8, 5, 16.0)
         _finish(g)
-        self.assertAlmostEqual(g.nodes[3].downstream_pipe_ft, 12.0)
+        self.assertAlmostEqual(g.nodes[3].downstream_pipe_ft, 17.0)
         self.assertEqual(g.midstream_prv_ids, [3])
 
 

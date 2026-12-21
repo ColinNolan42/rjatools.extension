@@ -77,7 +77,7 @@ _PICKER_XAML = (
     '<ComboBox Name="cbDownstream" Margin="0,0,0,4"/>'
     '<TextBlock Text="Same material and gas as above. Pipe after each mid-stream regulator is sized on'
     ' this table and on its own longest run; pipe before it uses the table above. A regulator with'
-    ' 10 ft of pipe or less after it is treated as an equipment regulator and ignored."'
+    ' 15 ft of pipe or less after it is treated as an equipment regulator and ignored."'
     ' FontStyle="Italic" FontSize="10" Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"/>'
     '<TextBlock Name="tbPrvError" Foreground="Firebrick" FontSize="11"'
     ' TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,4"/>'

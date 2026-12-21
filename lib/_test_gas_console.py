@@ -459,7 +459,7 @@ class SizeGasSections(unittest.TestCase):
         rows = [{"id": 3, "family": "RJA - PRV", "downstream_ft": 20.0,
                  "treated": "mid-stream step down"},
                 {"id": 4, "family": "Regulator", "downstream_ft": 3.0,
-                 "treated": "equipment PRV, ignored (within 10 ft)"}]
+                 "treated": "equipment PRV, ignored (within 15 ft)"}]
         p, cells = _cells(gc.prv_table(rows))
         self.assertEqual(p.errors, [])
         self.assertEqual(cells[1], ["3", "RJA - PRV", "20.0",

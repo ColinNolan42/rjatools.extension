@@ -2,7 +2,7 @@
 """Tests for gas PRV pressure zones and zone-aware sizing.
 
 Runs in plain CPython by stubbing the Revit assemblies. Covers pipe_graph's
-mid-stream classification (the 10 ft rule), zone assignment, per-system
+mid-stream classification (the 15 ft rule), zone assignment, per-system
 longest run and sizing_engine.size_system() with a downstream table. It does
 NOT test traversal against a real model, family-name detection on real
 families, or the WPF dialog - those need a live Revit session, and the rigor
@@ -215,7 +215,7 @@ class ZoneAssignment(unittest.TestCase):
                         g.longest_run["total_length_feet"])
 
     def test_nested_midstream_prv_is_flagged(self):
-        g = _build_two(15.0)
+        g = _build_two(18.0)
         self.assertEqual(g.midstream_prv_ids, [3, 6])
         self.assertEqual(g.nested_prv_ids, [6])
         self.assertEqual(g.edges[105].zone, 2)
@@ -231,10 +231,10 @@ class ZoneAssignment(unittest.TestCase):
 
 
 class MidstreamClassification(unittest.TestCase):
-    """A PRV is a step down only when more than 10 ft of pipe follows it."""
+    """A PRV is a step down only when more than 15 ft of pipe follows it."""
 
-    def test_threshold_is_ten_feet(self):
-        self.assertEqual(shared_params.PRV_MIDSTREAM_MIN_DOWNSTREAM_FT, 10.0)
+    def test_threshold_is_fifteen_feet(self):
+        self.assertEqual(shared_params.PRV_MIDSTREAM_MIN_DOWNSTREAM_FT, 15.0)
 
     def test_regulator_at_its_equipment_is_ignored(self):
         g = _build(prv_to_fixture_ft=4.0)
@@ -246,21 +246,21 @@ class MidstreamClassification(unittest.TestCase):
         self.assertTrue(all(e.zone == 0 and e.run_key == 1
                             for e in g.edges.values()))
 
-    def test_exactly_ten_feet_is_still_equipment(self):
-        g = _build(prv_to_fixture_ft=10.0)
+    def test_exactly_fifteen_feet_is_still_equipment(self):
+        g = _build(prv_to_fixture_ft=15.0)
         self.assertEqual(g.midstream_prv_ids, [])
 
-    def test_just_over_ten_feet_is_midstream(self):
-        g = _build(prv_to_fixture_ft=10.5)
+    def test_just_over_fifteen_feet_is_midstream(self):
+        g = _build(prv_to_fixture_ft=15.5)
         self.assertEqual(g.midstream_prv_ids, [3])
         self.assertTrue(g.nodes[3].is_midstream_prv)
 
     def test_elbow_equivalents_do_not_count(self):
-        # 8 ft of pipe with an elbow is 13 ft developed, but it is still a
+        # 12 ft of pipe with an elbow is 17 ft developed, but it is still a
         # regulator at its equipment.
-        g = _build(prv_to_fixture_ft=8.0, elbow_after_prv=True)
+        g = _build(prv_to_fixture_ft=12.0, elbow_after_prv=True)
         self.assertEqual(g.midstream_prv_ids, [])
-        self.assertAlmostEqual(g.nodes[3].downstream_pipe_ft, 8.0)
+        self.assertAlmostEqual(g.nodes[3].downstream_pipe_ft, 12.0)
 
     def test_regulator_keywords_are_shared(self):
         # The original three are kept (n=51 adds to them, never replaces).
@@ -343,7 +343,7 @@ class ZoneSizing(unittest.TestCase):
         self.assertEqual(a["sizes"], b["sizes"])
 
     def test_nested_prv_raises(self):
-        g = _build_two(15.0)
+        g = _build_two(18.0)
         with self.assertRaises(ValueError):
             sizing_engine.size_system(
                 g, "Schedule 40 Steel", 2.0, UP, downstream_table_id=DOWN)

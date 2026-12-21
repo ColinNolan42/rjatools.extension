@@ -24,8 +24,9 @@ PRV_FAMILY_KEYWORDS = ("prv", "regulator", "regulating", "pressure reducing",
 # A PRV only counts as a MID-STREAM step down when the pipe run downstream of
 # it, on its branch with the most pipe, is LONGER than this (feet of actual pipe, no
 # elbow equivalents). A regulator closer to its equipment than this is that
-# equipment's own regulator: it is ignored for sizing.
-PRV_MIDSTREAM_MIN_DOWNSTREAM_FT = 10.0
+# equipment's own regulator: it is ignored for sizing. 15 ft (Colin,
+# 2026-12-21, was 10 ft): RJA regulators sit within 15 ft of their appliance.
+PRV_MIDSTREAM_MIN_DOWNSTREAM_FT = 15.0
 
 # Isolation valves on the One-Line: a case-insensitive match of these words in
 # a fitting's family name, checked only after the PRV words (a "Pressure
