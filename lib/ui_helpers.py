@@ -1200,10 +1200,17 @@ def rja_attach_clear_on_edit(box):
 
 
 def revit_is_dark():
-    """Is Revit's own theme (Options, Colors) dark? False when Revit has none
-    to read."""
+    """Is Revit's canvas theme (Options, Colors) dark? The canvas, not the
+    ribbon, so the console matches the drawing area (Colin, 2026-12-23). A
+    Revit with no canvas theme is read by its own theme; False when it has
+    neither."""
     try:
         from Autodesk.Revit.UI import UIThemeManager
-        return str(UIThemeManager.CurrentTheme) == 'Dark'
     except Exception:
         return False
+    for name in ('CurrentCanvasTheme', 'CurrentTheme'):
+        try:
+            return str(getattr(UIThemeManager, name)) == 'Dark'
+        except Exception:
+            continue
+    return False

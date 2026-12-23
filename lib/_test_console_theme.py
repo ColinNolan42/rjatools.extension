@@ -6,6 +6,8 @@ Plain CPython: python _test_console_theme.py
 import io
 import os
 import re
+import sys
+import types
 import unittest
 
 import console_report as cr
@@ -106,6 +108,46 @@ class TestTheme(unittest.TestCase):
             self.assertLess(body.find('start_theme('),
                             min(i for i in (body.find('output.print_md('),
                                           body.find('_header(output)')) if i > -1), path)
+
+
+class TestRevitIsDark(unittest.TestCase):
+    """ui_helpers.revit_is_dark, taken from the source: ui_helpers itself
+    needs Revit."""
+
+    def dark(self, **themes):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            'ui_helpers.py')
+        with io.open(path, encoding='utf-8') as handle:
+            text = handle.read()
+        body = re.search(r'def revit_is_dark\(\):\n(?:(?:    .*)?\n)+',
+                         text + '\n').group(0)
+        names = ('Autodesk', 'Autodesk.Revit', 'Autodesk.Revit.UI')
+        saved = dict((n, sys.modules.get(n)) for n in names)
+        try:
+            for n in names:
+                sys.modules[n] = types.ModuleType(n)
+            if themes:
+                sys.modules[names[-1]].UIThemeManager = type('T', (), themes)
+            scope = {}
+            exec(body, scope)
+            return scope['revit_is_dark']()
+        finally:
+            for n, module in saved.items():
+                if module is None:
+                    del sys.modules[n]
+                else:
+                    sys.modules[n] = module
+
+    def test_the_canvas_decides(self):
+        self.assertTrue(self.dark(CurrentCanvasTheme='Dark', CurrentTheme='Light'))
+        self.assertFalse(self.dark(CurrentCanvasTheme='Light', CurrentTheme='Dark'))
+
+    def test_no_canvas_theme_reads_the_own_theme(self):
+        self.assertTrue(self.dark(CurrentTheme='Dark'))
+        self.assertFalse(self.dark(CurrentTheme='Light'))
+
+    def test_no_theme_is_light(self):
+        self.assertFalse(self.dark())
 
 
 if __name__ == '__main__':
