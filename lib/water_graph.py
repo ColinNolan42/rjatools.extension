@@ -1357,9 +1357,8 @@ def _assign_demand(graph):
 
 
 def _is_backflow_preventer(node):
-    name = (node.family_name or "").lower()
     return node.kind in (KIND_ACCESSORY, KIND_EQUIPMENT) and (
-        "rpz" in name or "backflow" in name)
+        shared_params.is_backflow(node.family_name))
 
 
 def _preventer_above(graph, node_id, cold):

@@ -234,3 +234,9 @@ GAS_SYSTEM_TYPE_WORDS = ("lp",)
 REPORT_SCHEMA_VERSION   = "1.0"
 TOOL_NAME               = "RevitPipeSizing"
 PHASE                   = "Phase 1 - Diagnostic"
+
+
+def is_backflow(family_name):
+    """An RPZ / backflow preventer, by its family name."""
+    name = (family_name or "").lower()
+    return "rpz" in name or "backflow" in name

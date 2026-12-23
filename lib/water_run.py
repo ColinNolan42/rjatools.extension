@@ -128,14 +128,14 @@ def run(doc, uidoc, output, forms):
 # ---------------------------------------------------------------------------
 
 ORIGIN_RPZ = "RPZ"
-ORIGIN_TEE = "New pipe connection (TEE)"
+ORIGIN_TEE = "New pipe connection (TEE OR PIPE)"
 
 
-def pick_origin(uidoc, doc, output, forms):
+def pick_origin(uidoc, doc, output, forms, title="Size Water"):
     """Pick where the run starts.
 
     Returns (origin element, upstream). upstream is None for an RPZ, and what
-    tie_in.resolve_tee_branch() found for a tee on an existing main. Returns
+    tie_in.check_water_start() found for a connection to existing. Returns
     (None, None) when the pick is cancelled or cannot be used.
     """
     choice = ui_helpers.show_start_point(
@@ -145,7 +145,8 @@ def pick_origin(uidoc, doc, output, forms):
         return None, None
 
     prompt = ("Select the RPZ / backflow preventer" if choice == ORIGIN_RPZ
-              else "Select the tee on the existing cold water main")
+              else "Select the tee on the existing cold water main, or a "
+                   "cold water pipe near it")
     origin = ui_helpers.pick_element(uidoc, doc, "Domestic Water", prompt)
     if origin is None:
         output.print_md("Cancelled. Nothing was changed.")
@@ -155,12 +156,12 @@ def pick_origin(uidoc, doc, output, forms):
         revit_helpers.eid_int(origin.Id)))
 
     if choice == ORIGIN_TEE:
-        return _tee_origin(origin, doc, output, forms)
+        return _connection_origin(origin, doc, output, forms, title)
 
     if revit_helpers.is_pipe(origin):
         forms.alert("RPZ was chosen, but a pipe was picked. Pick the RPZ / "
                     "backflow preventer, or run again and choose New pipe "
-                    "connection (TEE).", title="Size Water")
+                    "connection (TEE OR PIPE).", title=title)
         output.print_md("Stopped. Nothing was changed.")
         return None, None
 
@@ -182,47 +183,18 @@ def pick_origin(uidoc, doc, output, forms):
     return origin, None
 
 
-def _tee_origin(tee, doc, output, forms):
-    """A tee on the existing cold water main, picked on an existing building.
-
-    The tee shows both sides at once: the existing main runs through it and
-    the new branch leaves it (Colin, 2026-10-13). Only the branch is walked.
-    The existing main and RPZ are assumed adequate for the added load.
-    """
-    def _stop(message):
-        forms.alert(message, title="Size Water")
+def _connection_origin(element, doc, output, forms, title):
+    """The connection to an existing building: the tee on the existing cold
+    water main, or any cold water pipe near it, followed to the connection
+    (tie_in.check_water_start). Only the new side is walked. The existing
+    main and RPZ are assumed adequate for the added load."""
+    check = tie_in.check_water_start(element, doc)
+    if not check["ok"]:
+        forms.alert(check["message"], title=title)
         output.print_md("Stopped. Nothing was changed.")
         return None, None
-
-    if revit_helpers.is_pipe(tee):
-        return _stop("New pipe connection (TEE) was chosen, but a pipe was "
-                     "picked. Pick the tee fitting on the existing cold water "
-                     "main where the new piping branches off.")
-
-    cold = [c for c in revit_helpers.get_connectors(tee)
-            if c.get("system_type") == shared_params.SYSTEM_DOMESTIC_COLD_WATER]
-    if len(cold) < 3:
-        return _stop("The element picked is not a cold water tee (it has {} "
-                     "cold water connector(s), a tee has 3). Pick the tee on "
-                     "the existing cold water main.".format(len(cold)))
-
-    upstream = tie_in.resolve_tee_branch(
-        tee, doc, shared_params.SYSTEM_DOMESTIC_COLD_WATER)
-    upstream["tee"] = True
-    if upstream["status"] != "ok":
-        return _stop("Could not find the new branch of the picked tee: {}.\n\n"
-                     "The new branch is told from the existing main by phase: "
-                     "the pipe or fitting on the branch shall be in the "
-                     "project's last phase (New Construction), and the main on "
-                     "either side in an earlier phase, open or capped.".format(
-                         upstream["reason"]))
-
-    output.print_md(
-        "Starting at the **tee** on the existing main. Only its new "
-        "construction branch is sized, because {}. The existing cold water "
-        "main is assumed adequate for the added load and is not "
-        "checked.".format(upstream["reason"]))
-    return tee, upstream
+    output.print_md(check["message"])
+    return check["element"], check["upstream"]
 
 
 def project_info(doc, output):

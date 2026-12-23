@@ -250,12 +250,13 @@ def pick_tee_branch(ends):
                       "branch".format(len(new))}
 
 
-def resolve_tee_branch(tee, doc, system=None):
+def resolve_tee_branch(tee, doc, system=None, need_pipe=False):
     """Read a picked tee's connectors from the model and find its new branch.
 
     A connector leads to new construction when the element on it was created
     in the project's LAST phase (New Construction). Anything earlier, open or
-    capped is the existing side.
+    capped is the existing side. need_pipe (water, 2026-12-23): it shall also
+    lead to a new pipe (_has_new_pipe), else it is the existing side.
 
     Returns:
         what pick_tee_branch() returns, plus "ends" and "new_phase_id".
@@ -273,7 +274,10 @@ def resolve_tee_branch(tee, doc, system=None):
                 phase = revit_helpers.get_created_phase_id(neighbour)
                 if _is_cap(neighbour):
                     kind = END_CAP
-                elif new_phase_id is not None and phase == new_phase_id:
+                elif (new_phase_id is not None and phase == new_phase_id and
+                      (not need_pipe or _has_new_pipe(
+                          neighbour, revit_helpers.eid_int(tee.Id), doc,
+                          system, new_phase_id))):
                     kind = END_NEW
                 else:
                     kind = END_EXISTING
@@ -284,6 +288,351 @@ def resolve_tee_branch(tee, doc, system=None):
     result["ends"] = ends
     result["new_phase_id"] = new_phase_id
     return result
+
+
+# ---------------------------------------------------------------------------
+# Water: any pipe picked near the connection to existing (Colin, 2026-12-23)
+# ---------------------------------------------------------------------------
+# The designer picks the tee on the existing main, or any cold water pipe, new
+# or existing. A pipe is followed back to the connection and the run starts
+# there, so a pipe pick gives the same result as picking the tee.
+#
+# The connection is where the EXISTING SIDE RUNS BACK TO A SUPPLY: it reaches
+# an open end or a cap, which is how an existing main continues past what is
+# modeled. An existing branch that only ends at fixtures is a reconnected
+# branch fed by the new piping, never the connection.
+
+def _near(element, doc, system):
+    """[(connector, neighbour or None)] on this system only."""
+    near = []
+    for c in revit_helpers.get_connectors(element):
+        if system is not None and c.get("system_type") != system:
+            continue
+        other = None
+        if c.get("is_connected") and c.get("connected_element_id") is not None:
+            other = revit_helpers.get_element_by_id(
+                doc, c.get("connected_element_id"))
+        near.append((c, other))
+    return near
+
+
+def _has_new_pipe(start, from_id, doc, system, new_phase):
+    """True when the new construction from start, away from from_id, has a
+    new pipe on this system before the next tee.
+
+    A fitting alone is not new piping. Revit adds a reducer between existing
+    pipes as New Construction (water bench 5, tee 4229327), and the hot water
+    return tied into a heater's cold feed is new but is no cold water branch
+    (water bench 6, tee 4266228).
+    """
+    seen = set([from_id, revit_helpers.eid_int(start.Id)])
+    queue = [start]
+    while queue:
+        element = queue.pop(0)
+        if revit_helpers.get_created_phase_id(element) != new_phase:
+            continue
+        near = _near(element, doc, system)
+        if revit_helpers.is_pipe(element):
+            if near:
+                return True
+            continue
+        if len(near) > 2 and element is not start:
+            continue
+        for _c, other in near:
+            if other is None:
+                continue
+            oid = revit_helpers.eid_int(other.Id)
+            if oid not in seen:
+                seen.add(oid)
+                queue.append(other)
+    return False
+
+
+def _reaches_supply(start, from_id, doc, system, new_phase):
+    """(True when the existing piping from start runs to an open end or a
+    cap, the ids walked). Only existing piping is walked, never back through
+    from_id."""
+    seen = set([from_id, revit_helpers.eid_int(start.Id)])
+    queue = [start]
+    while queue:
+        element = queue.pop(0)
+        if _is_cap(element):
+            return True, seen
+        if revit_helpers.get_parameter_value(
+                element, shared_params.PARAM_IS_WATER_FIXTURE):
+            continue
+        for c, other in _near(element, doc, system):
+            if not c.get("is_connected"):
+                return True, seen
+            if other is None:
+                continue
+            oid = revit_helpers.eid_int(other.Id)
+            if oid in seen or _has_new_pipe(other, None, doc, system,
+                                            new_phase):
+                continue
+            seen.add(oid)
+            queue.append(other)
+    return False, seen
+
+
+def _tee_connection(element, near, doc, system, new_phase):
+    """resolve_tee_branch()'s result when element is the tee at a connection
+    to existing, else None."""
+    if len(near) < 3:
+        return None
+    found = resolve_tee_branch(element, doc, system, need_pipe=True)
+    if found["status"] != "ok":
+        return None
+    eid = revit_helpers.eid_int(element.Id)
+    kinds = [e["kind"] for e in found["ends"]]
+    if (END_EXISTING not in kinds and
+            revit_helpers.get_created_phase_id(element) == new_phase):
+        return None               # a new tee with two loose ends
+    if END_OPEN in kinds or END_CAP in kinds:
+        return found
+    for end in found["ends"]:
+        if end["kind"] != END_EXISTING:
+            continue
+        side = revit_helpers.get_element_by_id(doc, end["neighbour_id"])
+        if side is not None and _reaches_supply(side, eid, doc, system,
+                                                new_phase)[0]:
+            return found
+    return None
+
+
+def _new_pipe_at(element, came_from, doc, system, new_phase):
+    """The new pipe at an end to end connection: the element itself, or the
+    nearest one back along the walk through couplings, reducers and valves
+    (came_from: element id -> the element before it). When the walk began on
+    such a fitting, the one new pipe on it. None when it cannot be told."""
+    while element is not None:
+        first = element
+        if (revit_helpers.is_pipe(element) and
+                revit_helpers.get_created_phase_id(element) == new_phase):
+            return element
+        if len(_near(element, doc, system)) != 2:
+            return None
+        element = came_from.get(revit_helpers.eid_int(element.Id))
+    pipes = [o for _c, o in _near(first, doc, system) if o is not None and
+             revit_helpers.is_pipe(o) and
+             revit_helpers.get_created_phase_id(o) == new_phase]
+    return pipes[0] if len(pipes) == 1 else None
+
+
+def _backflow_before(element, came_from):
+    """The backflow preventer the walk passed on its way to element, or
+    element itself. None when there is none."""
+    while element is not None:
+        if not revit_helpers.is_pipe(element) and shared_params.is_backflow(
+                revit_helpers.get_element_family_name(element)):
+            return element
+        element = came_from.get(revit_helpers.eid_int(element.Id))
+    return None
+
+
+def find_connection(pipe, doc, system):
+    """Follow a picked pipe to where the new piping connects to existing.
+
+    Args:
+        pipe: the picked pipe, new or existing.
+        doc: the active Document.
+        system: the Connector.PipeSystemType name to stay on.
+
+    Returns:
+        dict with "status" ("ok", "none", "ambiguous" or "rpz"), "ids" (the
+        connections found, or the RPZ) and, when ok, "element" (the tee, or the first new
+        pipe when it joins existing end to end) and "upstream" (what
+        water_graph.build_water_network takes; "tee" is True for a tee).
+    """
+    new_phase = revit_helpers.get_last_phase_id(doc)
+    pick_id = revit_helpers.eid_int(pipe.Id)
+    tees, pipes, unclear, rpz = {}, {}, [], []
+    fed = set()       # existing piping known not to reach a supply: it is
+                      # fed by the new piping, so it is walked through
+
+    def is_new(element):
+        return _has_new_pipe(element, None, doc, system, new_phase)
+
+    def look(starts, existing_only):
+        """Walk outward and fill tees, pipes and unclear. Returns the new
+        elements met when only existing piping is walked."""
+        met = []
+        came_from = {}
+        seen = set(revit_helpers.eid_int(e.Id) for e in starts)
+        queue = list(starts)
+        while queue:
+            element = queue.pop(0)
+            eid = revit_helpers.eid_int(element.Id)
+            near = _near(element, doc, system)
+            found = _tee_connection(element, near, doc, system, new_phase)
+            if found is not None:
+                tees[eid] = (element, found)
+                continue
+            for _c, other in near:
+                if other is None:
+                    continue
+                oid = revit_helpers.eid_int(other.Id)
+                if oid in seen or _is_cap(other):
+                    continue
+                if existing_only:
+                    if is_new(other):
+                        met.append(other)
+                        continue
+                elif oid not in fed and not is_new(other) and (
+                        revit_helpers.is_pipe(other) or not is_new(element)):
+                    # The existing side, end to end. An existing valve or
+                    # fitting is entered first, as the sizing walk does.
+                    supply, walked = _reaches_supply(other, eid, doc, system,
+                                                     new_phase)
+                    if supply:
+                        preventer = _backflow_before(element, came_from)
+                        if preventer is not None:
+                            rpz.append(revit_helpers.eid_int(preventer.Id))
+                        first = _new_pipe_at(element, came_from, doc,
+                                             system, new_phase)
+                        if first is None:
+                            unclear.append(eid)
+                        else:
+                            pipes[revit_helpers.eid_int(first.Id)] = first
+                        continue
+                    fed.update(walked)
+                seen.add(oid)
+                came_from[oid] = element
+                queue.append(other)
+        return met
+
+    if is_new(pipe):
+        look([pipe], False)
+    else:
+        met = look([pipe], True)
+        # An existing branch fed by new piping holds no connection of its
+        # own: carry on through the new piping.
+        if not tees and met:
+            look(met, False)
+
+    ids = sorted(set(list(tees) + list(pipes) + unclear))
+    result = {"status": "none", "ids": ids, "element": None, "upstream": None}
+    if rpz and not tees:
+        # The RPZ is modeled and the new main starts at it. A start at the
+        # new pipe assumes the existing piping is adequate and leaves out the
+        # existing load the new main feeds (water bench 6C: 46 of 204 pipes).
+        result.update(status="rpz", ids=sorted(set(rpz)))
+        return result
+    if len(ids) > 1:
+        # Picked right at one of several connections: that one.
+        touching = set([pick_id] + [revit_helpers.eid_int(o.Id) for _c, o in
+                                    _near(pipe, doc, system) if o is not None])
+        at_pick = [i for i in ids if i in touching]
+        if len(at_pick) == 1:
+            ids = at_pick
+    if len(ids) > 1 or (ids and ids[0] in unclear):
+        result["status"] = "ambiguous"
+    elif ids and ids[0] in tees:
+        element, upstream = tees[ids[0]]
+        upstream["tee"] = True
+        result.update(status="ok", element=element, upstream=upstream)
+    else:
+        # End to end, or no existing piping modeled: the open or capped end
+        # of the picked pipe is the existing side (Colin, 2026-10-13).
+        element = pipes[ids[0]] if ids else pipe
+        if ids or is_new(pipe):
+            upstream = resolve_new_pipe_upstream(element, doc, system)
+            kind = [e["kind"] for e in upstream["ends"]
+                    if e["connector_index"] == upstream.get("connector_index")]
+            if upstream["status"] == "ok" and (
+                    ids or kind[0] in (END_OPEN, END_CAP)):
+                result.update(status="ok", element=element, upstream=upstream)
+    revit_helpers._log_entry(
+        "INFO", "find_connection", pick_id,
+        "{}: connections found {}.".format(result["status"],
+                                           result["ids"] or "none"))
+    return result
+
+
+def check_water_start(element, doc):
+    """The one check of a water start pick on an existing building, for Size
+    Water and Water Performance: the tee on the existing cold water main, or
+    any cold water pipe near it (Colin, 2026-12-23).
+
+    Returns:
+        dict with "ok", "element" (where the run starts), "upstream" (pass it
+        to build_water_network) and "message": why not, or a line for the
+        report.
+    """
+    system = shared_params.SYSTEM_DOMESTIC_COLD_WATER
+    eid = revit_helpers.eid_int(element.Id)
+
+    def refuse(message):
+        revit_helpers._log_entry("WARNING", "check_water_start", eid, message)
+        return {"ok": False, "element": None, "upstream": None,
+                "message": message}
+
+    cold = [c for c in revit_helpers.get_connectors(element)
+            if c.get("system_type") == system]
+    assumed = ("The existing cold water main is assumed adequate for the "
+               "added load and is not checked.")
+
+    if revit_helpers.is_pipe(element):
+        if not cold:
+            return refuse("The pipe picked is not on Domestic Cold Water. "
+                          "Pick a cold water pipe or the tee where the new "
+                          "piping connects to existing.")
+        found = find_connection(element, doc, system)
+        if found["status"] == "rpz":
+            return refuse(
+                "The new piping starts at an RPZ / backflow preventer that is "
+                "in the model (element id {}). Run again, choose RPZ and pick "
+                "it, so the whole load is counted.".format(
+                    ", ".join(str(i) for i in found["ids"])))
+        if found["status"] == "ambiguous":
+            return refuse(
+                "The picked pipe leads to more than one possible connection "
+                "to existing (element ids {}). Pick the tee, or the new pipe "
+                "right at the connection to size from.".format(
+                    ", ".join(str(i) for i in found["ids"])))
+        if found["status"] != "ok":
+            return refuse(
+                "No connection between new and existing cold water piping was "
+                "found from the picked pipe.\n\n"
+                "The connection is told by phase: the new piping shall be in "
+                "the project's last phase (New Construction) and the existing "
+                "main in an earlier phase, open or capped where it leaves the "
+                "model. If the main is not modeled, pick the first new pipe, "
+                "the one with the open end.")
+        start = found["element"]
+        upstream = found["upstream"]
+        start_id = revit_helpers.eid_int(start.Id)
+        if upstream.get("tee"):
+            message = ("Followed the picked pipe to tee **{}** on the "
+                       "existing main. ".format(start_id))
+        elif start_id == eid:
+            message = "Starting at the picked pipe. "
+        else:
+            message = ("Followed the picked pipe to new pipe **{}** at the "
+                       "connection to existing. ".format(start_id))
+    else:
+        if len(cold) < 3:
+            return refuse(
+                "The element picked is not a cold water pipe or tee (it has "
+                "{} cold water connector(s), a tee has 3). Pick the tee on "
+                "the existing cold water main, or a cold water pipe near "
+                "it.".format(len(cold)))
+        start = element
+        upstream = resolve_tee_branch(element, doc, system, need_pipe=True)
+        upstream["tee"] = True
+        if upstream["status"] != "ok":
+            return refuse(
+                "Could not find the new branch of the picked tee: {}.\n\n"
+                "The new branch is told from the existing main by phase: the "
+                "pipe or fitting on the branch shall be in the project's last "
+                "phase (New Construction), and the main on either side in an "
+                "earlier phase, open or capped.".format(upstream["reason"]))
+        message = "Starting at the **tee** on the existing main. "
+    message += "Only new construction from there is sized, because {}. ".format(
+        upstream["reason"]) + assumed
+    revit_helpers._log_entry("INFO", "check_water_start", eid, message)
+    return {"ok": True, "element": start, "upstream": upstream,
+            "message": message}
 
 
 def _is_tee_on_existing(neighbour, pipe, pipe_phase, doc):

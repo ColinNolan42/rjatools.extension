@@ -628,9 +628,10 @@ _START_BODY = (
     ' FontWeight="SemiBold" Content="RPZ"/>' +
     _hint('Pick the RPZ / backflow preventer.', '20,0,0,8') +
     '<RadioButton x:Name="rb_tee" GroupName="start" FontWeight="SemiBold"'
-    ' Content="New pipe connection (TEE)"/>' +
-    _hint('Existing building: pick the tee on the existing cold water main where '
-          'the new piping branches off. The existing main is not checked.',
+    ' Content="New pipe connection (TEE OR PIPE)"/>' +
+    _hint('Existing building: pick the tee on the existing cold water main, or any '
+          'cold water pipe near it, new or existing. The existing main is not '
+          'checked.',
           '20,0,0,0')
 )
 

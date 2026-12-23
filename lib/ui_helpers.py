@@ -218,7 +218,7 @@ def show_start_point(title, rpz_label, tee_label):
             "Where does the domestic water system start?\n\n"
             "{}: pick the RPZ / backflow preventer.\n"
             "{}: on an existing building, pick the tee on the existing cold "
-            "water main where the new piping branches off.".format(
+            "water main, or any cold water pipe near it, new or existing.".format(
                 rpz_label, tee_label),
             title=title, options=[rpz_label, tee_label])
 

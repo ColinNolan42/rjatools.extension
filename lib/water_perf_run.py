@@ -65,7 +65,8 @@ def run(doc, uidoc, output, forms):
                     title="Water Performance")
         return False
 
-    origin, upstream = water_run.pick_origin(uidoc, doc, output, forms)
+    origin, upstream = water_run.pick_origin(
+        uidoc, doc, output, forms, title="Water Performance")
     if origin is None:
         return False
 
