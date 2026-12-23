@@ -770,6 +770,12 @@ def group_words(kind='elbow', transition=False):
             else 'straight duct and %s' % kind)
 
 
+# What closes the end of a drop, said after 'is a drop' (Colin, 2026-12-23:
+# only a duct with an end cap reads capped).
+DROP_ENDS = {'capped': 'capped', 'open': 'open end, no cap',
+             'none': 'no end cap found'}
+
+
 def run_note(where, terminal, passed=(), via=None, priced=None, none=None, own=None,
              curb_ft=0.0, run=MR_RUN):
     """The one NOTE for a unit connection, about the run it is printed for
@@ -780,7 +786,7 @@ def run_note(where, terminal, passed=(), via=None, priced=None, none=None, own=N
     where: 'supply outlet'; terminal: 'D-3.2, id 3764693'.
     passed: [(tap id, L ft)] taps off the main the run stays on past.
     via: {'kind': 'elbow' | 'tap' | 'tap_turn' | 'drop', 'id', 'l_ft',
-          'drop_duct', 'win_short', 'win_ft', 'size' ('H 16 in.', 'elbow')
+          'drop_duct', 'drop_end' (a DROP_ENDS key), 'win_short', 'win_ft', 'size' ('H 16 in.', 'elbow')
           or None, 'bare': the none reason already names the element}, or
           None.
     priced: {'table', 'vel', 'fse', 'own', 'fse_wins', 'transition',
@@ -795,7 +801,8 @@ def run_note(where, terminal, passed=(), via=None, priced=None, none=None, own=N
         kind = via['kind']
         if priced is None:
             if kind == 'drop':
-                clauses.append('duct %s is a drop (capped)' % via.get('drop_duct'))
+                clauses.append('duct %s is a drop (%s)' % (
+                    via.get('drop_duct'), DROP_ENDS[via.get('drop_end') or 'none']))
             elif kind == 'tap_turn':
                 clauses.append('the unit duct tees into the main')
             elif kind == 'tap' and not via.get('bare'):
@@ -812,8 +819,11 @@ def run_note(where, terminal, passed=(), via=None, priced=None, none=None, own=N
                 clauses.append('the unit duct tees into the main through tap %s at %s, %s'
                                % (via['id'], at, inside))
             elif kind == 'drop':
-                clauses.append('duct %s is a drop (capped); the run leaves through tap %s '
-                               'at %s, %s' % (via.get('drop_duct'), via['id'], at, inside))
+                clauses.append('duct %s is a drop (%s); the run leaves through tap %s '
+                               'at %s, %s' % (
+                                   via.get('drop_duct'),
+                                   DROP_ENDS[via.get('drop_end') or 'none'],
+                                   via['id'], at, inside))
             else:
                 clauses.append('leaves through tap %s at %s, %s' % (via['id'], at, inside))
     if priced is not None:
@@ -936,7 +946,7 @@ def method_lines(settings):
               'their length counted, to the first elbow. A tap off a continuing '
               'main inside the window acts as an elbow for a run that leaves through '
               'it, priced at the tap\'s own L; a run that continues on the main passes '
-              'it. A drop (the duct from the unit capped, its air leaving through '
+              'it. A drop (the duct from the unit ends there, all its air leaving through '
               'taps): each tap acts as an elbow, priced per run at its own L; a unit '
               'duct teed into the side of a main: that tap acts as an elbow. %s A tap is '
               'never RED; under the straight duct line it is a WARNING. Tees, wyes and '

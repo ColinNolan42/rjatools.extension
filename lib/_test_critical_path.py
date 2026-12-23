@@ -173,6 +173,7 @@ hvac_graph.duct_friction_loss_per_100ft = _duct_friction_loss_per_100ft
 hvac_graph.takeoff_child_ids       = _takeoff_child_ids
 hvac_graph.duct_continues_past     = _duct_continues_past
 hvac_graph.duct_is_capped          = _duct_is_capped
+hvac_graph.duct_has_open_end      = lambda duct: getattr(duct, 'open_end', False)
 hvac_graph.is_fitting              = _is_fitting
 hvac_graph.is_accessory            = _is_accessory
 hvac_graph.is_equipment            = _is_equipment
@@ -3565,6 +3566,21 @@ sa90 = _fse_run(n90, c90, d90, {8820: (1500.0, 'Supply Air', 'SD-1'),
 check("case90 the main's own tap is not a split: elbow 8804 past the tee still RED",
       8804 in (sa90.get('fse_red_ids') or set()),
       "red %r notes %r" % (sa90.get('fse_red_ids'), sa90.get('fse_notes')))
+
+# 91b: only a duct with an end cap reads capped (Colin, 2026-12-23, TB-M01).
+for _open, _word in ((True, 'open end, no cap'), (False, 'no end cap found')):
+    n91b = {9100: _unit({9101: SQ24}), 9101: Elem(kind='duct'),
+            9102: Elem(kind='tap', family_name='Rectangular Tap - Beveled',
+                       is_round=False)}
+    n91b[9101].open_end = _open
+    d91b = build([(9101, 0.0, 3.0, 750.0, 4.0, 'Supply Air'),
+                  (9110, 0.0, 10.0, 750.0, 4.0, 'Supply Air')])
+    sa91b = _fse_run(n91b, {9100: [9101], 9101: [9102], 9102: [9110], 9110: [9120]},
+                     d91b, {9120: (3000.0, 'Supply Air', 'SD-1')}, 9100)
+    _g91b = [t for _k, t in sa91b.get('fse_gov_notes', ())]
+    check("case91b a drop with no cap reads '%s'" % _word,
+          any('duct 9101 is a drop (%s); ' % _word in t for t in _g91b)
+          and not any('capped' in t for t in _g91b), "gov %r" % (_g91b,))
 
 # 91: review 2026-11-11. A hosted tap whose position cannot be read is NOT
 #     taken as joined at the duct end: a single tap off a capped duct stays a

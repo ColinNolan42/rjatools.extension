@@ -1275,6 +1275,52 @@ def duct_is_capped(node_id, nodes, children):
     return False
 
 
+def duct_has_open_end(duct):
+    """Is an END connector of this duct joined to nothing (no cap, no duct,
+    no fitting)? False when the connectors cannot be read (logged)."""
+    try:
+        conns = list(duct.ConnectorManager.Connectors)
+    except Exception as ex:
+        log.info('duct_has_open_end: duct connectors NOT FOUND (%s)', ex)
+        return False
+    for c in conns:
+        try:
+            if c.ConnectorType == ConnectorType.End and not c.IsConnected:
+                return True
+        except Exception as ex:
+            log.info('duct_has_open_end: connector unreadable (%s)', ex)
+    return False
+
+
+def open_main_ends(downstream, nodes, children):
+    """[duct id] of every duct that carries air on to a terminal and still
+    has an open end: a main with its end cap missing (Colin, 2026-12-23,
+    TB-M01 exhaust main 3692498).
+
+    downstream: {node id: set of terminal ids} for one unit connection
+    (compute_downstream_terminal_ids). A duct with no terminal below it is
+    already gray, and a fan discharge ends open on purpose (its caller
+    leaves those roots out)."""
+    out = []
+    for nid in sorted(downstream):
+        elem = nodes.get(nid)
+        if (elem is None or not downstream[nid] or not is_duct(elem)
+                or not children.get(nid)):
+            continue
+        if duct_has_open_end(elem):
+            out.append(nid)
+    log.info('open_main_ends: %d found %s', len(out), out)
+    return out
+
+
+def open_end_text(duct_id, sys_class, size):
+    """The WARNING for one open main end."""
+    return ('WARNING: duct %s (%s) has an open end. Cap it. Air can enter or '
+            'leave there, and the airflow and static pressure here do not '
+            'count it.' % (duct_id, ' '.join(
+                str(x) for x in (sys_class, size) if x) or 'size unread'))
+
+
 def _duct_length_ft(duct):
     """Duct centerline length in feet (Revit internal units). 0.0 if unavailable."""
     try:

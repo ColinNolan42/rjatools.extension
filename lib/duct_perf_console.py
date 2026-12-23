@@ -915,6 +915,8 @@ _PLAIN_RULES = [
      'The external static pressure is above the unit\'s maximum. Reduce the duct losses or '
      'select a unit with more static.', False),
     # ── Fix the model ──
+    (r'^duct \S+ \(.+\) has an open end\.', MODEL,
+     'A duct that feeds diffusers or grilles has an open end. Add an end cap.', False),
     (r'^(\d+) terminal\(s\) have Flow = 0', MODEL,
      lambda m: '{} no airflow (Flow is 0). Enter the cfm and rerun.'.format(
          _count(m.group(1), 'diffuser or grille has', 'diffusers or grilles have')), False),

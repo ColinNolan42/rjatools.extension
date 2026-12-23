@@ -76,6 +76,9 @@ CASES = [
     ('error', 'Unit max external static 0.750 in. wc: computed 0.850 in. wc (Supply Air + '
               'Return Air), EXCEEDS IT.', D, 'above the unit\'s maximum'),
     # Fix the model
+    ('warn', 'WARNING: duct 3650010 (Exhaust Air 12x12") has an open end. Cap it. Air can '
+             'enter or leave there, and the airflow and static pressure here do not count '
+             'it.', M, 'Add an end cap'),
     ('warn', '3 terminal(s) have Flow = 0: D-1 (id 3650011), D-2 (id 3650012), id 3650013. '
              'Assign CFM values in the model before running Duct Performance.', M,
      '3 diffusers or grilles have no airflow'),

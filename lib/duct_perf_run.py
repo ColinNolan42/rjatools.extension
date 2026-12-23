@@ -2251,9 +2251,13 @@ def _critical_path_loss(all_root_ids, all_children, all_duct_results,
             # Each tap off the drop acts as an elbow, per run (Colin,
             # 2026-11-11): a run picks the record of the tap it passes.
             rec['by_tap'] = rec.get('by_tap') or {}
+            drop_end = ('capped' if _capped(drop_info['duct']) else
+                        'open' if hvac_graph.duct_has_open_end(
+                            all_nodes.get(drop_info['duct'])) else 'none')
             for tid, lt in drop_info['taps']:
                 sub = _sub_rec(rec, {'kind': 'drop', 'id': tid, 'l_ft': lt,
-                                     'drop_duct': drop_info['duct']})
+                                     'drop_duct': drop_info['duct'],
+                                     'drop_end': drop_end})
                 if lt >= win - 1e-9:
                     sub['none'] = 'tap %s at %s, past %s (%.1f ft)' % (
                         tid, fan_system_effect.l_text(lt, curb_ft, unit=True),

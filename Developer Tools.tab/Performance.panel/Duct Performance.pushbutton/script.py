@@ -2568,6 +2568,7 @@ def main():
                     if e is not None and hvac_graph.is_equipment(e))
     downstream_terms = {}
     single_runs = {}      # (unit id, first node id) -> node ids on that run
+    open_ends = {}        # duct id -> unit id, mains with no end cap
     for rid in all_root_ids:
         partial = hvac_graph.compute_downstream_terminal_ids(
             rid, all_nodes, all_children, term_ids)
@@ -2578,9 +2579,16 @@ def main():
                 downstream_terms[nid] = tset
         if rid in discharge_roots:
             continue      # a fan discharge is a main, never a diffuser branch
+        for nid in hvac_graph.open_main_ends(partial, all_nodes, all_children):
+            open_ends.setdefault(nid, rid)
         for first, run in hvac_graph.single_terminal_runs(
                 rid, all_children, partial, equip_ids).items():
             single_runs[(rid, first)] = run
+    for nid, rid in sorted(open_ends.items()):
+        _correct('warn', hvac_graph.open_end_text(
+            nid, hvac_graph.duct_sys_class(all_nodes[nid]),
+            hvac_graph.duct_size_label(all_nodes[nid])),
+            root_labels.get(rid, 'id {}'.format(rid)))
     for (rid, first), _run in sorted(single_runs.items()):
         _correct('note', hvac_graph.single_terminal_text(rid, first),
                  root_labels.get(rid, 'id {}'.format(rid)))

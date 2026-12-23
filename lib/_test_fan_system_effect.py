@@ -482,7 +482,8 @@ class FiveDTest(unittest.TestCase):
                                'transition at their own losses, 0.006 in. wc.')
         self.assertNotIn('fpm', none)
         drop = F.run_note('supply outlet', 'id 8', via={
-            'kind': 'drop', 'id': 5, 'l_ft': 1.5, 'drop_duct': 4, 'win_short': 'Le',
+            'kind': 'drop', 'id': 5, 'l_ft': 1.5, 'drop_duct': 4,
+            'drop_end': 'capped', 'win_short': 'Le',
             'win_ft': 5.8}, priced={'table': 'SR7-11', 'vel': 'at the 750 fpm connection '
                                     'velocity', 'fse': 0.075, 'own': 0.028, 'fse_wins': True})
         self.assertIn('duct 4 is a drop (capped); the run leaves through tap 5 at 1.5 ft, '
