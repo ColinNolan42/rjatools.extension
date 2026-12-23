@@ -1179,6 +1179,45 @@ def tap_positions_ft(duct, from_id):
     return out
 
 
+def outward_order(root_ids, nodes, children, downstream, positions=tap_positions_ft):
+    """[node id] in the order an engineer follows the ductwork, from the unit
+    out (Colin, 2026-12-23: numbering starts at the unit, not at the reds).
+
+    At a unit: supply, then return, then exhaust, then the rest. Along an
+    unbroken main: each tap by its distance from the unit side end, then the
+    duct's end. At any other split: the side serving fewer terminals first
+    (the branch), then the one the main carries on in. A branch is followed
+    to its end before the main goes on.
+
+    downstream: {node id: set of terminal ids}."""
+    rank = {'Supply Air': 0, 'Return Air': 1, 'Exhaust Air': 2}
+    out, seen = [], set()
+    for rid in root_ids:
+        stack = [(rid, None)]
+        while stack:
+            nid, parent = stack.pop()
+            if nid in seen:
+                continue
+            seen.add(nid)
+            out.append(nid)
+            kids = children.get(nid, [])
+            if not kids:
+                continue
+            elem = nodes.get(nid)
+            at, cls = {}, {}
+            if len(kids) > 1 and elem is not None:
+                if is_duct(elem):
+                    at = positions(elem, parent)
+                elif is_equipment(elem):
+                    cls = dict((c, rank.get(_branch_sys_class(c, nodes, children), 3))
+                               for c in kids)
+            kids = sorted(kids, key=lambda c: (
+                cls.get(c, 0), at.get(c, float('inf')),
+                len(downstream.get(c, ())), c))
+            stack.extend((c, nid) for c in reversed(kids))
+    return out
+
+
 def tap_joins_duct_end(duct, tap_id):
     """Is tap tap_id joined at one of the duct's END connectors (the duct
     runs into the tap, as a unit duct teed into the side of a main), rather

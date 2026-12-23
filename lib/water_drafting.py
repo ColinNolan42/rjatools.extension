@@ -142,7 +142,7 @@ def _draw_wsfu(st, view, ox, y, graph, header, sizing_result, recirc):
     y -= PAD
     for note in WSFU_FOOTNOTES:
         for wrapped in _wrap(note, 125):
-            _t(st, view, ox, y, wrapped)
+            _t(st, view, ox, y, wrapped, "loose")
             y -= TEXT_H
 
     # --- Hot water recirculation sizing ------------------------------------
@@ -159,7 +159,7 @@ def _draw_wsfu(st, view, ox, y, graph, header, sizing_result, recirc):
                           [[row[c[0]] for c in rcols] for row in rdata["rows"]])
         y -= PAD
         for line in rdata["summary"]:
-            _t(st, view, ox, y, line, "bold")
+            _t(st, view, ox, y, line, "loose_bold")
             y -= TEXT_H
 
     return y, max(width, chart_w)
@@ -301,7 +301,7 @@ def build_performance_view(doc, view_name, summary_lines, columns, rows,
             _legend_swatch(doc, view, st.region_type_id, ox + PAD * 2.0,
                            y - swatch - (ROW_H - swatch) / 2.0, swatch,
                            color, fill_id)
-        _t(st, view, ox + swatch + PAD * 3.0, y, meaning)
+        _t(st, view, ox + swatch + PAD * 3.0, y, meaning, "loose")
         y -= ROW_H
     _outline(st, view, ox, legend_top, ox + legend_w, y)
     return view, (0.0 - y), width

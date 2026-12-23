@@ -597,7 +597,7 @@ def draw_breakdown(doc, view, bd, bounds, style=None):
     width = sum(needs, 0.0)
     ox = float(bounds[0])
     top = float(bounds[1]) - rd.GAP * k * BREAKDOWN_GAP_BLOCKS
-    rd._t(st, view, ox, top, BREAKDOWN_MARK, "bold")
+    rd._t(st, view, ox, top, BREAKDOWN_MARK, "loose_bold")
     top -= rd.TEXT_H * k * 1.4
     top = rd._band(st, view, ox, top, width, breakdown_title(bd), None,
                    rd.BAND_H * k)

@@ -3516,7 +3516,9 @@ def main():
                                downstream_heights.get(eid))
             row_cells_by_eid[eid] = cells
             flagged_items.append((lbl, dr, cells))
-        flagged_items = duct_perf_console.flag_order(flagged_items)
+        flagged_items = duct_perf_console.flag_order(
+            flagged_items, hvac_graph.outward_order(
+                all_root_ids, all_nodes, all_children, downstream_terms))
 
         # Find keynote circle symbol — search by family name
         keynote_sym = None

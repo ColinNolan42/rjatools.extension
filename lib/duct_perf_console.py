@@ -1036,20 +1036,14 @@ _PLAIN_RULES = [
 _PLAIN_RULES = [(re.compile(p), g, s, est) for p, g, s, est in _PLAIN_RULES]
 
 
-_FLAG_RANK = {'RED': 0, 'YELLOW': 1, 'PURPLE': 2}
-
-
-def flag_order(items):
+def flag_order(items, walk):
     """The duct list in the one order the console, the sheet table and the
-    plan circles all number by (Colin, 2026-12-23: the console showed a
-    different table than the plan). Red, yellow, purple, then the rest;
-    fastest first, purple slowest first. items: [(label, duct result, ...)]
-    in element id order, which settles a tie."""
-    def key(item):
-        dr = item[1]
-        fpm = dr.cfm / dr.area_ft2 if dr.area_ft2 > 0 else 0.0
-        return (_FLAG_RANK.get(item[0], 3), fpm if item[0] == 'PURPLE' else -fpm)
-    return sorted(items, key=key)
+    plan circles all number by: from the unit out, as an engineer follows the
+    ductwork (Colin, 2026-12-23; it was worst first). items: [(label, duct
+    result, ...)]. walk: [element id] from hvac_graph.outward_order; a duct
+    the walk does not hold goes last, in the order given."""
+    at = dict((nid, i) for i, nid in enumerate(walk))
+    return sorted(items, key=lambda item: at.get(item[1].element_id, len(at)))
 
 
 def unplaced_text(marks, view_name):

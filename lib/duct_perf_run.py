@@ -4174,7 +4174,7 @@ def _draw_system_corrections(st, view, y, total_w, columns, rows, left_cols,
             else duct_perf_console.NO_CORRECTIONS])
     for heading, lines in groups:
         y -= draft.GAP / 2.0
-        draft._t(st, view, 0.0, y, heading, 'bold')
+        draft._t(st, view, 0.0, y, heading, 'loose_bold')
         y -= draft.ROW_H
         y = draft._note_panel(st, view, 0.0, y, total_w, lines)
     return y - draft.GAP
@@ -4266,12 +4266,12 @@ def _build_summary_view(doc, rep, esp_rec, vav_rep, flagged_rows, selected_cols,
                     doc, sched_view, st.region_type_id, pad * 2.0,
                     y - swatch - (row_h - swatch) / 2.0, swatch,
                     _COLOR_MAP[color_key], fill_id)
-            rja_drafting._t(st, sched_view, _LEGEND_TEXT_X, y, line)
+            rja_drafting._t(st, sched_view, _LEGEND_TEXT_X, y, line, 'loose')
             y -= row_h
         for line in legend_lines[len(legend):]:
             # The (R) and MR lines start in the swatch column so they line
             # up with the colour squares above them.
-            rja_drafting._t(st, sched_view, pad * 2.0, y, line)
+            rja_drafting._t(st, sched_view, pad * 2.0, y, line, 'loose')
             y -= row_h
         rja_drafting._outline(st, sched_view, 0.0, legend_top, total_w, y)
 

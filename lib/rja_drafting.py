@@ -40,7 +40,16 @@ RJA_BLUE = (0, 112, 192)
 HEAD_FILL = (221, 235, 247)     # header rows, label cells
 ZEBRA_FILL = (244, 247, 251)    # every other body row
 TOTALS_FILL = (189, 215, 238)   # totals row
-WHITE = (255, 255, 255)
+# Revit swaps pure black and pure white to stand out from the drawing
+# background, whatever is drawn behind them: white titles turned black on the
+# blue bands (light background) and black cells turned white on the pale rows
+# (dark background). Off black, off white and a fill under every cell keep a
+# table the same on both, and in print (Colin, 2026-12-23). Text with no fill
+# behind it stays pure black ("loose") so Revit can swap it.
+WHITE = (254, 254, 254)         # band titles
+PAPER = (254, 254, 254)         # body rows with no other shading
+INK = (31, 31, 31)              # text on a fill
+GRID = (192, 192, 192)          # cell lines
 BAND_H = 0.036                  # title band, about 7/16 in
 SUB_BAND_H = 0.028              # section band, about 11/32 in
 OUTER_WEIGHT = 5                # outer border line weight
@@ -51,10 +60,11 @@ BOLD_CHAR_W = 0.0068            # average character width, bold text
 class _Style(object):
     """Text types, solid fill and filled region type for one drafting view.
 
-    Three RJA text types are made once per project by duplicating the
-    project's first text type: "RJA Table Text", "RJA Table Bold" and "RJA
-    Table Title" (bold, white, 1/8 in). All have a transparent background so
-    the shaded rows show through. If a type cannot be made the project's
+    RJA text types are made once per project by duplicating the project's
+    first text type: "RJA Table Cell" and "RJA Table Cell Bold" (INK, on a
+    fill), "RJA Table Band" (bold, WHITE, 1/8 in) and "RJA Table Text" and
+    "RJA Table Bold" (pure black, off the fills). All have a transparent
+    background so the shaded rows show through. If a type cannot be made the project's
     first text type is used instead, so the table still draws.
 
     scale: the drafting view's scale (view.Scale), 1 for a 1:1 view.
@@ -65,9 +75,14 @@ class _Style(object):
         self.scale = float(scale or 1.0)
         base = _text_note_type_id(doc)
         self.types = {
-            "text": _ensure_text_type(doc, base, "RJA Table Text"),
-            "bold": _ensure_text_type(doc, base, "RJA Table Bold", bold=True),
-            "title": _ensure_text_type(doc, base, "RJA Table Title",
+            "text": _ensure_text_type(doc, base, "RJA Table Cell", rgb=INK),
+            "bold": _ensure_text_type(doc, base, "RJA Table Cell Bold",
+                                      bold=True, rgb=INK),
+            "loose": _ensure_text_type(doc, base, "RJA Table Text",
+                                       rgb=(0, 0, 0)),
+            "loose_bold": _ensure_text_type(doc, base, "RJA Table Bold",
+                                            bold=True, rgb=(0, 0, 0)),
+            "title": _ensure_text_type(doc, base, "RJA Table Band",
                                        bold=True, rgb=WHITE,
                                        size_ft=1.0 / 8.0 / 12.0),
         }
@@ -134,10 +149,11 @@ def _line(st, view, x0, y0, x1, y1, weight=None):
     try:
         curve = st.doc.Create.NewDetailCurve(
             view, Line.CreateBound(XYZ(x0, y0, 0.0), XYZ(x1, y1, 0.0)))
+        ogs = OverrideGraphicSettings()
+        ogs.SetProjectionLineColor(Color(GRID[0], GRID[1], GRID[2]))
         if weight:
-            ogs = OverrideGraphicSettings()
             ogs.SetProjectionLineWeight(weight)
-            view.SetElementOverrides(curve.Id, ogs)
+        view.SetElementOverrides(curve.Id, ogs)
     except Exception:
         pass
 
@@ -167,9 +183,8 @@ def _info_grid(st, view, ox, top, widths, rows):
         row_top = top - row_h * r
         for c, value in enumerate(row):
             label = (c % 2 == 0)
-            if label:
-                _fill(st, view, xs[c], row_top, xs[c + 1], row_top - row_h,
-                      HEAD_FILL)
+            _fill(st, view, xs[c], row_top, xs[c + 1], row_top - row_h,
+                  HEAD_FILL if label else PAPER)
             _t(st, view, xs[c], row_top, value, "bold" if label else "text")
     for r in range(len(rows) + 1):
         _line(st, view, ox, top - row_h * r, xs[-1], top - row_h * r)
@@ -335,9 +350,9 @@ def _styled_table(st, view, ox, top, columns, rows, groups=None,
         if totals_row and r == last:
             _fill(st, view, ox, row_tops[r], right, row_tops[r + 1],
                   TOTALS_FILL)
-        elif stripe % 2 == 1:
+        else:
             _fill(st, view, ox, row_tops[r], right, row_tops[r + 1],
-                  ZEBRA_FILL)
+                  ZEBRA_FILL if stripe % 2 == 1 else PAPER)
         stripe += 1
 
     _line(st, view, ox, head_bottom, right, head_bottom)

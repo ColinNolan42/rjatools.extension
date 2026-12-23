@@ -178,7 +178,7 @@ class DrawBreakdown(unittest.TestCase):
         rec, bottom, width = self._draw(bd)
         values = [t[2] for t in rec.texts]
         self.assertEqual(values[0], "DELETE BEFORE PUTTING ON SCHEDULE")
-        self.assertEqual(rec.texts[0][3], "bold")
+        self.assertEqual(rec.texts[0][3], "loose_bold")
         self.assertIn("LONGEST RUN TO RTU-1", values)
         for row in S.breakdown_table(bd)[1]:
             self.assertIn(row[0], values)

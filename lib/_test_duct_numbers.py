@@ -56,13 +56,36 @@ class _View(object):
 
 
 class TestOrder(unittest.TestCase):
-    def test_worst_first_and_ties_keep_id_order(self):
-        items = [('GREEN', _DR(300), 'g'), ('PURPLE', _DR(200), 'p2'),
-                 ('RED', _DR(500), 'r1'), ('YELLOW', _DR(900), 'y'),
-                 ('PURPLE', _DR(100), 'p1'), ('RED', _DR(800), 'r0'),
-                 ('RED', _DR(500), 'r2'), ('GRAY', _DR(0, 0.0), 'x')]
-        self.assertEqual([i[2] for i in dpc.flag_order(items)],
-                         ['r0', 'r1', 'r2', 'y', 'p1', 'p2', 'g', 'x'])
+    def test_numbers_follow_the_walk_not_the_color(self):
+        items = []
+        for label, eid in (('RED', 9), ('GREEN', 5), ('YELLOW', 7), ('RED', 1)):
+            dr = _DR(100)
+            dr.element_id = eid
+            items.append((label, dr))
+        self.assertEqual([i[1].element_id for i in dpc.flag_order(items, [3, 7, 5, 1])],
+                         [7, 5, 1, 9])
+
+
+class TestSheetReadsOnBothBackgrounds(unittest.TestCase):
+    """Revit swaps pure black and white by the drawing background, so text
+    on a fill is neither, and every cell has a fill (Colin, 2026-12-23)."""
+
+    def test_no_pure_black_or_white_on_a_fill(self):
+        for c in (rd.WHITE, rd.PAPER, rd.INK, rd.GRID, rd.HEAD_FILL,
+                  rd.ZEBRA_FILL, rd.TOTALS_FILL):
+            self.assertNotIn(c, ((0, 0, 0), (255, 255, 255)))
+
+    def test_every_row_is_filled(self):
+        rec = stubs.Recorder().install()
+        try:
+            rd._styled_table(None, None, 0.0, 0.0, [('A', 0.2)],
+                             [['1'], ['2'], {'band': 'b'}, ['3'], ['4']],
+                             totals_row=True)
+        finally:
+            rec.restore()
+        for x, y, value, kind, _a in rec.texts:
+            self.assertTrue(any(f[1] >= y > f[3] for f in rec.fills), value)
+            self.assertIn(kind, ('text', 'bold'))
 
 
 class TestPlaceMark(unittest.TestCase):
