@@ -373,8 +373,9 @@ def layout_diagnostic_text(sch, lay):
 def layout_diagnostic(sch, lay):
     return (cr.section("Layout Diagnostic", "copy and paste for debugging") +
             '<pre style="font-family:Consolas,monospace;font-size:11px;'
-            'background:#F4F8FC;border:1px solid {0};padding:6px;">{1}</pre>'
-            .format(cr.BORDER, cr.esc(layout_diagnostic_text(sch, lay))))
+            'background:{2};color:{3};border:1px solid {0};padding:6px;">{1}</pre>'
+            .format(cr.BORDER, cr.esc(layout_diagnostic_text(sch, lay)),
+                    cr.ZEBRA_BG, cr.TEXT))
 
 
 # ===========================================================================

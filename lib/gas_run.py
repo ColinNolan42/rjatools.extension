@@ -60,7 +60,16 @@ class _Console(object):
         self.output = output
         self.themed = themed
         self.logger = None
+        self.dark_page = False
         if themed:
+            try:
+                import ui_helpers
+                cr.set_theme(ui_helpers.revit_is_dark())
+            except ImportError:      # no Revit (tests)
+                cr.set_theme(False)
+            # styled at the first line printed, so a cancelled run opens
+            # nothing
+            self.dark_page = cr.PAGE_BG != cr.LIGHT['PAGE_BG']
             try:
                 from pyrevit import script
                 self.logger = script.get_logger()
@@ -69,6 +78,9 @@ class _Console(object):
 
     def emit(self, html, md):
         if self.themed:
+            if self.dark_page:
+                self.dark_page = False
+                cr.style_page(self.output)
             # a failed print_html is logged, as the button always did
             cr.emit(self.output, html, lambda: self.output.print_md(md),
                     self.logger, TITLE)

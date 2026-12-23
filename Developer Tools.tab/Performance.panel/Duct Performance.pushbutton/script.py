@@ -2238,6 +2238,7 @@ def _pick_unit(scope, scope_label):
 
 
 def main():
+    console_report.start_theme(output, ui_helpers.revit_is_dark())
     output.print_md('## Duct Performance')
     output.print_md('---')
 

@@ -24,12 +24,23 @@ passed in already formatted as text.
 
 RJA_BLUE = '#0070C0'
 FONT = "'Segoe UI', Tahoma, Arial, sans-serif"
+
+# The colors below are the light theme; set_theme() swaps them for the dark
+# one, so read them as console_report.TEXT when a block is built, never with
+# 'from console_report import TEXT'.
+PAGE_BG = '#FFFFFF'
 TEXT = '#1F1F1F'
 MUTED = '#666666'
+HEADING = RJA_BLUE         # subsection titles, captions, band rows
+BAR_BG = RJA_BLUE          # section bar and strong bands, white text
+BAR_SUB = '#DCE9F5'        # subtitle on the section bar
 BORDER = '#C9D6E3'
 HEADER_BG = '#DCE9F5'
+ROW_BG = '#FFFFFF'
 ZEBRA_BG = '#F4F8FC'
 TOTAL_BG = '#C5DBF0'
+SWATCH_EDGE = '#555555'
+STATUS_BORDER = ''         # extra edge on a status cell
 
 # Plan override colors from Duct Performance (Color(r, g, b) in script.py).
 STATUS_COLORS = {
@@ -73,6 +84,74 @@ CALLOUT_STYLES = {
     'red':   (STATUS_COLORS['RED'], '#FDE3E3', '#7A1010'),
 }
 
+_THEMED = ('PAGE_BG', 'TEXT', 'MUTED', 'HEADING', 'BAR_BG', 'BAR_SUB', 'BORDER',
+           'HEADER_BG', 'ROW_BG', 'ZEBRA_BG', 'TOTAL_BG', 'SWATCH_EDGE',
+           'STATUS_BORDER')
+LIGHT = dict((_n, globals()[_n]) for _n in _THEMED)
+LIGHT_CALLOUTS = dict(CALLOUT_STYLES)
+# Dark theme (Colin, 2026-12-23). The status colors do not change: they are
+# the plan's own.
+DARK = {
+    'PAGE_BG': '#222933', 'TEXT': '#E8ECF1', 'MUTED': '#A9B4C2',
+    'HEADING': '#7CC0F5', 'BAR_BG': RJA_BLUE, 'BAR_SUB': '#F0F6FC',
+    'BORDER': '#465266', 'HEADER_BG': '#2F3D52', 'ROW_BG': '#222933',
+    'ZEBRA_BG': '#2A3240', 'TOTAL_BG': '#2C486A', 'SWATCH_EDGE': '#8A97A8',
+    # the plan's purple and red sink into dark rows without an edge
+    'STATUS_BORDER': 'border:2px solid #8A97A8;',
+}
+DARK_CALLOUTS = {
+    'warn':  ('#E0A800', '#3A3220', '#F5DC8A'),
+    'error': ('#F06060', '#3F262B', '#FFC2C2'),
+    'info':  ('#4DA6E8', '#1F3A55', '#CDE6FA'),
+    'ok':    ('#3FBF5F', '#21382C', '#BDEBC8'),
+    'gray':  (STATUS_COLORS['GRAY'], '#343A44', '#DDE1E6'),
+    'red':   (STATUS_COLORS['RED'], '#3F262B', '#FFC2C2'),
+}
+
+
+def set_theme(dark):
+    """Build every block after this in the dark or the light colors. Called at
+    the start of every run, so an earlier run's theme never carries over."""
+    globals().update(DARK if dark else LIGHT)
+    CALLOUT_STYLES.clear()
+    CALLOUT_STYLES.update(DARK_CALLOUTS if dark else LIGHT_CALLOUTS)
+
+
+def page_css():
+    """Style for the output window's own page and its print_md text and
+    tables, which pyRevit draws light. Inline styles of the themed blocks win
+    over it."""
+    return ('html, body {{ background: {page}; color: {text}; '
+            'scrollbar-base-color: {head}; scrollbar-face-color: {head}; '
+            'scrollbar-track-color: {page}; scrollbar-arrow-color: {text}; '
+            'scrollbar-highlight-color: {page}; scrollbar-shadow-color: {page}; }} '
+            'table, th, td {{ border-color: {border}; }} '
+            'th {{ background-color: {head}; color: {text}; }} '
+            'tr, tr:nth-child(odd) {{ background-color: {row}; }} '
+            'a {{ color: {link}; }} '
+            'pre, code {{ background: {head}; color: {text}; }}').format(
+                page=PAGE_BG, text=TEXT, head=HEADER_BG, border=BORDER,
+                row=ROW_BG, link=HEADING)
+
+
+def style_page(output):
+    """Put page_css on the output window. When it cannot, the report goes
+    back to light, never light text on a light page. Returns True when
+    styled."""
+    try:
+        output.add_style(page_css())
+        return True
+    except Exception:
+        set_theme(False)
+        return False
+
+
+def start_theme(output, dark):
+    """Set the colors for this run (dark from ui_helpers.revit_is_dark), and
+    style the page when dark. Returns True when the report is dark."""
+    set_theme(dark)
+    return PAGE_BG != LIGHT['PAGE_BG'] and style_page(output)
+
 
 def esc(value):
     """HTML escape any value as text. None becomes ''."""
@@ -112,11 +191,11 @@ def section(title, subtitle=None):
     sub = ''
     if subtitle:
         sub = ('<span style="font-weight:normal;font-size:11px;'
-               'margin-left:10px;color:#DCE9F5;">{}</span>').format(esc(subtitle))
+               'margin-left:10px;color:{};">{}</span>').format(BAR_SUB, esc(subtitle))
     return ('<div style="font-family:{};background:{};color:#FFFFFF;'
             'font-weight:bold;font-size:14px;padding:5px 10px;'
             'margin:14px 0 6px 0;">{}{}</div>').format(
-                FONT, RJA_BLUE, esc(title), sub)
+                FONT, BAR_BG, esc(title), sub)
 
 
 def subsection(title):
@@ -124,15 +203,15 @@ def subsection(title):
     return ('<div style="font-family:{};border-left:4px solid {};'
             'padding:2px 8px;margin:10px 0 4px 0;font-weight:bold;'
             'font-size:13px;color:{};">{}</div>').format(
-                FONT, RJA_BLUE, RJA_BLUE, esc(title))
+                FONT, HEADING, HEADING, esc(title))
 
 
 def swatch(key):
     """A small filled square in a status color, followed by nothing."""
     color = STATUS_COLORS.get(key, '#FFFFFF')
     return ('<span style="display:inline-block;width:12px;height:12px;'
-            'background:{};border:1px solid #555555;vertical-align:middle;'
-            'margin-right:6px;"></span>').format(color)
+            'background:{};border:1px solid {};vertical-align:middle;'
+            'margin-right:6px;"></span>').format(color, SWATCH_EDGE)
 
 
 def _cell_style(align, extra=''):
@@ -184,7 +263,7 @@ def table(headers, rows, align=None, total_row=None, status_col=None,
     if caption:
         out.append('<div style="font-family:{};font-size:12px;font-weight:bold;'
                    'color:{};margin:8px 0 2px 0;">{}</div>'
-                   .format(FONT, RJA_BLUE, esc(caption)))
+                   .format(FONT, HEADING, esc(caption)))
     layout = ''
     if pct is not None:
         layout = 'table-layout:fixed;width:{};'.format(width)
@@ -211,22 +290,22 @@ def table(headers, rows, align=None, total_row=None, status_col=None,
             style = ('padding:4px 8px;border:1px solid {};text-align:left;'
                      'font-weight:bold;color:{};background:{};'
                      'word-wrap:break-word;').format(
-                         BORDER, '#FFFFFF' if row.get('strong') else RJA_BLUE,
-                         RJA_BLUE if row.get('strong') else HEADER_BG)
+                         BORDER, '#FFFFFF' if row.get('strong') else HEADING,
+                         BAR_BG if row.get('strong') else HEADER_BG)
             out.append('<tr><td colspan="{}" style="{}">{}</td></tr>'.format(
                 ncol, style, esc(row.get('band'))))
             continue
-        bg = ZEBRA_BG if r % 2 else '#FFFFFF'
+        bg = ZEBRA_BG if r % 2 else ROW_BG
         out.append('<tr>')
         cells = list(row) + [''] * (ncol - len(row))
         for i, cell in enumerate(cells[:ncol]):
-            extra = 'background:{};{}'.format(bg, num_extra[i])
+            extra = 'background:{};color:{};{}'.format(bg, TEXT, num_extra[i])
             body = esc(cell)
             if status_col is not None and i == status_col:
                 key = status_key(cell)
                 if key is not None:
-                    extra = 'background:{};color:{};font-weight:bold;'.format(
-                        STATUS_COLORS[key], STATUS_TEXT[key])
+                    extra = 'background:{};color:{};font-weight:bold;{}'.format(
+                        STATUS_COLORS[key], STATUS_TEXT[key], STATUS_BORDER)
             if swatch_col is not None and i == swatch_col:
                 key = status_key(cell)
                 if key is not None:
@@ -239,9 +318,9 @@ def table(headers, rows, align=None, total_row=None, status_col=None,
         out.append('<tr>')
         for i, cell in enumerate(cells[:ncol]):
             out.append('<td style="{}">{}</td>'.format(
-                _cell_style(align[i], 'background:{};font-weight:bold;'
+                _cell_style(align[i], 'background:{};color:{};font-weight:bold;'
                             'border-top:2px solid {};{}'.format(
-                                TOTAL_BG, RJA_BLUE, num_extra[i])),
+                                TOTAL_BG, TEXT, HEADING, num_extra[i])),
                 esc(cell)))
         out.append('</tr>')
     out.append('</table>')
@@ -265,8 +344,8 @@ def keyvalue(rows):
     for label, value in rows:
         out.append('<tr><td style="padding:2px 12px 2px 0;color:{};'
                    'white-space:nowrap;">{}</td>'
-                   '<td style="padding:2px 0;font-weight:bold;">{}</td></tr>'
-                   .format(MUTED, esc(label), esc(value)))
+                   '<td style="padding:2px 0;font-weight:bold;color:{};">{}</td></tr>'
+                   .format(MUTED, esc(label), TEXT, esc(value)))
     out.append('</table>')
     return ''.join(out)
 

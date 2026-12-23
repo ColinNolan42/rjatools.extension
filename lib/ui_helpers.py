@@ -1197,3 +1197,13 @@ def rja_attach_clear_on_edit(box):
     def _on_changed(sender, args):
         rja_clear_error(sender)
     box.TextChanged += _on_changed
+
+
+def revit_is_dark():
+    """Is Revit's own theme (Options, Colors) dark? False when Revit has none
+    to read."""
+    try:
+        from Autodesk.Revit.UI import UIThemeManager
+        return str(UIThemeManager.CurrentTheme) == 'Dark'
+    except Exception:
+        return False

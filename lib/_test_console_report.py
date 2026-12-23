@@ -910,7 +910,7 @@ class WidthTests(unittest.TestCase):
         html = cr.table(['A', 'B'], [['long name', '0.123']], align=['l', 'r'],
                         widths=[3, 1])
         self.assertIn('text-align:right;vertical-align:top;background:#FFFFFF;'
-                      'white-space:nowrap;', html)
+                      'color:#1F1F1F;white-space:nowrap;', html)
         self.assertIn('word-wrap:break-word;', html)
 
     def test_no_widths_keeps_auto_layout(self):
