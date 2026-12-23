@@ -30,6 +30,24 @@ ENGINE = os.path.join(HERE, 'duct_perf_run.py')
 M_PER_FT = 0.3048
 
 
+class MeasuredDistanceTest(unittest.TestCase):
+    """A distance short of its limit never prints as the limit (Colin,
+    2026-12-23, Cliff House elbow 4410002)."""
+
+    def test_rounds_down(self):
+        for v, want in ((2.97, 2.9), (3.0, 3.0), (2.9999999, 3.0), (4.29, 4.2), (0.0, 0.0)):
+            self.assertAlmostEqual(F.floor_to(v), want)
+        self.assertAlmostEqual(F.floor_to(0.498, 2), 0.49)
+
+    def test_warning_does_not_contradict_itself(self):
+        text = F.cabinet_warn_text('return inlet', 7, 2.97, 12.0, False, 383.0)
+        self.assertIn('is 2.9 ft from the return inlet; recommended: at least 3.0 ft', text)
+
+    def test_past_a_limit_rounds_up(self):
+        self.assertEqual(F.l_text(5.04, unit=True, past=True), '5.1 ft')
+        self.assertEqual(F.l_text(5.04, unit=True), '5.0 ft')
+
+
 class EffectiveLengthTest(unittest.TestCase):
     def test_eq37_at_or_below_13_mps(self):
         # 24 x 24 in. = 4 ft2 = 371,612 mm2, sqrt 609.6 mm; Le = 609.6 / 350 m
@@ -218,7 +236,7 @@ class SwirlTest(unittest.TestCase):
         pair = ((5731293, 0.394, (0, 1, 0)), (5731211, 0.867, (1, 0, 0)))
         inlet = F.swirl_text(F.INLET, 'exhaust inlet', pair, 3.0, 6.0)
         self.assertTrue(inlet.startswith('RED: Inlet swirl at the exhaust inlet: elbows '
-                                         '5731293 (0.4 ft) and 5731211 (0.9 ft)'))
+                                         '5731293 (0.3 ft) and 5731211 (0.8 ft)'))
         self.assertIn('Fig. 12', inlet)
         outlet = F.swirl_text(F.OUTLET, 'supply outlet', pair, 3.0, 6.0)
         self.assertTrue(outlet.startswith('RED: Close-coupled elbows at the supply outlet'))
@@ -406,7 +424,7 @@ class FiveDTest(unittest.TestCase):
         # the plan's section D wording; lengths rounded UP (3.33 to 3.4 ft,
         # 8.33 to 8.4 ft), so the figure given is past the edge
         t = F.inlet_red_text('return inlet', 456, 0.8, 20.0)
-        self.assertEqual(t, 'RED: Elbow 456 is 0.8 ft from the return inlet, 0.5 D (D 20 in.). '
+        self.assertEqual(t, 'RED: Elbow 456 is 0.8 ft from the return inlet, 0.4 D (D 20 in.). '
                             'Recommended: at least 3.4 ft of straight duct (2 D); 8.4 ft (5 D) is '
                             'where the loss stops falling. Priced as drawn; the engineer has '
                             'final say where space does not allow.')
@@ -426,7 +444,7 @@ class FiveDTest(unittest.TestCase):
                             'ED7-2 at the 2000 fpm fan velocity (connection 500 fpm), 0.100 '
                             'in. wc, charged over the straight duct and elbow 0.050.')
         o = F.le_text('supply outlet', 123, 1.2, 3.9, 'Eq. 37')
-        self.assertEqual(o, 'RED: Elbow 123 is 1.2 ft from the supply outlet, L/Le 0.31 (Le 3.9 '
+        self.assertEqual(o, 'RED: Elbow 123 is 1.2 ft from the supply outlet, L/Le 0.30 (Le 3.9 '
                             'ft, Eq. 37). Recommended: at least 2.0 ft of straight duct; 3.9 ft '
                             '(1.0 Le) removes the system effect. Priced as drawn; the '
                             'engineer has final say where space does not allow.')

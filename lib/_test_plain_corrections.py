@@ -298,7 +298,7 @@ class PlainTests(unittest.TestCase):
         self.assertEqual(html.count('Elbow too close to the supply outlet'), 1)
         text = dpc.corrections_text(self._entries(), any_rows=True)
         self.assertEqual(text[0], '**Fix the model**')
-        self.assertIn('    - Details: Elbow 3650002 is 1.2 ft from the supply outlet, L/Le 0.31 '
+        self.assertIn('    - Details: Elbow 3650002 is 1.2 ft from the supply outlet, L/Le 0.30 '
                       '(Le 3.9 ft, Eq. 37). Recommended: at least 2.0 ft of straight duct; '
                       '3.9 ft (1.0 Le) removes the system effect. Priced as drawn; the '
                       'engineer has final say where space does not allow.', text)

@@ -1717,7 +1717,7 @@ def _critical_path_loss(all_root_ids, all_children, all_duct_results,
                 r_in = fan_system_effect.MITERED_R_OVER_H * g['w_in']
                 notes.append(('note', 'NOTE: elbow %s, %.1f ft from the %s, is mitered: '
                               'ER7-1 read on the r/H %.1f row.'
-                              % (did, float(l_ft), where,
+                              % (did, fan_system_effect.floor_to(l_ft), where,
                                  fan_system_effect.MITERED_R_OVER_H)))
             return False, g['w_in'], r_in
         is_round, size, src_l, _src_s = _inlet_fallback_size(conn, flow)
@@ -2085,7 +2085,7 @@ def _critical_path_loss(all_root_ids, all_children, all_duct_results,
                     fan_system_effect.log.info('fan system effect: inlet elbow %s at %.2f ft '
                                                'is past %.2f ft, priced as a fitting',
                                                did, l_ft, r['floor_ft'])
-                    _lt = fan_system_effect.l_text(l_ft, curb_ft, unit=True)
+                    _lt = fan_system_effect.l_text(l_ft, curb_ft, unit=True, past=True)
                     # Said in the run NOTE (Colin, 2026-11-11).
                     rec['none'] = ('%s %s at %s, past %.1f ft, priced as a fitting'
                                    % (kind, did, _lt, r['floor_ft']))
@@ -2260,7 +2260,7 @@ def _critical_path_loss(all_root_ids, all_children, all_duct_results,
                                      'drop_end': drop_end})
                 if lt >= win - 1e-9:
                     sub['none'] = 'tap %s at %s, past %s (%.1f ft)' % (
-                        tid, fan_system_effect.l_text(lt, curb_ft, unit=True),
+                        tid, fan_system_effect.l_text(lt, curb_ft, unit=True, past=True),
                         win_short, fan_system_effect._ceil_step(win))
                 else:
                     _tap_close(notes, tid, lt)

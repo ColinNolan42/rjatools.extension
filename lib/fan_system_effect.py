@@ -243,15 +243,26 @@ def curb_where(where, curb_ft=0.0):
     return '%s, %s roof curb included' % (where, curb_in_text(curb_ft))
 
 
+def floor_to(value, decimals=1):
+    """A measured distance (or its ratio to a limit) as printed: rounded
+    DOWN, the other way from a required length (_ceil_step), so an elbow at
+    2.97 ft never reads as the 3.0 ft it falls short of (Colin, 2026-12-23).
+    Printing only; every check uses the unrounded distance."""
+    scale = 10.0 ** decimals
+    return math.floor(float(value) * scale + 1e-6) / scale
+
+
 def from_text(where, l_ft, curb_ft=0.0):
     """'4.0 ft from the return inlet, 14 in. roof curb included': one total
     length, the curb in it (Colin, 2026-11-09). l_ft counts the curb."""
-    return '%.1f ft from the %s' % (float(l_ft), curb_where(where, curb_ft))
+    return '%.1f ft from the %s' % (floor_to(l_ft), curb_where(where, curb_ft))
 
 
-def l_text(l_ft, curb_ft=0.0, unit=False):
+def l_text(l_ft, curb_ft=0.0, unit=False, past=False):
     """L for a basis cell: '2.2' / '2.2 ft', or '4.0 ft incl. curb' (one
-    total, Colin, 2026-11-09)."""
+    total, Colin, 2026-11-09). past True rounds up, for a distance said to be
+    past a limit."""
+    l_ft = _ceil_step(l_ft) if past else floor_to(l_ft)
     if not curb_ft:
         return ('%.1f ft' if unit else '%.1f') % float(l_ft)
     return '%.1f ft incl. curb' % float(l_ft)
@@ -588,7 +599,7 @@ def swirl_text(role, where, pair, window_ft, d_h_in):
             'close-coupled fittings, p. 34.11); provide straight duct or turning vanes.')
     return ('%s: elbows %s (%.1f ft) and %s (%.1f ft) turn in different planes within '
             '%.0f Dh (%.1f ft, Dh %.0f in.) of the fan. %s'
-            % (head, a, float(la), b, float(lb), SWIRL_DH, float(window_ft),
+            % (head, a, floor_to(la), b, floor_to(lb), SWIRL_DH, float(window_ft),
                float(d_h_in), tail))
 
 
@@ -607,7 +618,7 @@ def double_elbow_text(where, elbows, window_ft, d_h_in):
             'second elbow this close is not priced (no 2001 data for close-coupled '
             'fittings, p. 34.11), so the true loss is higher than shown. Best '
             'practice: avoid a double bend at a fan connection.'
-            % (where, a, float(la), b, float(lb), SWIRL_DH, float(window_ft),
+            % (where, a, floor_to(la), b, floor_to(lb), SWIRL_DH, float(window_ft),
                float(d_h_in)))
 
 
@@ -628,7 +639,7 @@ def damper_window_text(where, acc_id, family, l_ft, win_ft, win_name):
             'so the damper\'s length is not part of L, and the damper\'s added loss '
             'this close to the fan is not priced, so the true loss is higher than '
             'shown. Best practice: place dampers past %s from a fan connection.'
-            % (where, family or '?', acc_id, float(l_ft), win_name, _ceil_step(win_ft),
+            % (where, family or '?', acc_id, floor_to(l_ft), win_name, _ceil_step(win_ft),
                win_name))
 
 
@@ -657,7 +668,7 @@ def le_text(where, eid, l_ft, le_ft, eq, curb_ft=0.0):
     ratio = float(l_ft) / float(le_ft) if le_ft else 0.0
     return ('RED: Elbow %s is %s, L/Le %.2f (Le %.1f ft, %s). Recommended: at '
             'least %s; %.1f ft (1.0 Le%s) removes the system effect. Priced as drawn; '
-            '%s' % (eid, from_text(where, l_ft, curb_ft), ratio, _ceil_step(le_ft), eq,
+            '%s' % (eid, from_text(where, l_ft, curb_ft), floor_to(ratio, 2), _ceil_step(le_ft), eq,
                     need_text(outlet_red_ft(le_ft), curb_ft, 'of straight duct'),
                     _ceil_step(le_ft), '', FINAL))
 
@@ -677,7 +688,8 @@ def inlet_red_text(where, eid, l_ft, size_in, is_round=True, source=None,
     return ('RED: Elbow %s is %s, %.1f %s (%s %.0f in.%s). Recommended: at least '
             '%s; %.1f ft (%.0f %s%s) is where the loss stops falling. Priced as drawn; '
             '%s' % (
-                eid, from_text(where, l_ft, curb_ft), float(l_ft) * 12.0 / float(size_in),
+                eid, from_text(where, l_ft, curb_ft),
+                floor_to(float(l_ft) * 12.0 / float(size_in)),
                 dim, dim, float(size_in), of, need,
                 _ceil_step(inlet_floor_ft(size_in)), INLET_FLOOR_D, dim, '', FINAL))
 
@@ -733,7 +745,7 @@ def straight_duct_reason(eid, l_ft, role, dim='D', curb_ft=0.0):
     """The flagged table Reason for a straight duct RED with its elbow. dim:
     'H' when a rect inlet elbow was judged on H (Colin, 2026-11-09).
     curb_ft: a roof curb counted in l_ft, named after the modeled duct."""
-    at = ('%.1f ft' % float(l_ft) if not curb_ft else '%.1f ft incl. curb' % float(l_ft))
+    at = l_text(l_ft, curb_ft, unit=True)
     return 'Straight duct: elbow %s at %s, under %s' % (
         eid, at, '%.1f Le' % OUTLET_RED_RATIO if role == OUTLET
         else '%.0f %s' % (INLET_RED_D, dim))
@@ -760,8 +772,8 @@ def velocity_clause(v_used, v_conn, fan_gov, cabinet=False):
 def at_text(l_ft, curb_ft=0.0):
     """'2.7 ft incl. 14 in. curb' (one total, the curb named), or '2.7 ft'."""
     if not curb_ft:
-        return '%.1f ft' % float(l_ft)
-    return '%.1f ft incl. %s curb' % (float(l_ft), curb_in_text(curb_ft))
+        return '%.1f ft' % floor_to(l_ft)
+    return '%.1f ft incl. %s curb' % (floor_to(l_ft), curb_in_text(curb_ft))
 
 
 def group_words(kind='elbow', transition=False):
@@ -921,7 +933,7 @@ def disruption_text(kind, eid, where, l_ft, limit_ft, limit_name):
     'the inlet window'."""
     return ('WARNING: %s %s, %.1f ft from the %s, inside %s (%.1f ft). A fan system '
             'effect disruption with no 2001 table, not priced.' % (
-                kind, eid, float(l_ft), where, limit_name, _ceil_step(limit_ft)))
+                kind, eid, floor_to(l_ft), where, limit_name, _ceil_step(limit_ft)))
 
 
 def method_lines(settings):
