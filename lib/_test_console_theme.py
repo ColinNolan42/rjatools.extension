@@ -3,6 +3,8 @@
 
 Plain CPython: python _test_console_theme.py
 """
+import io
+import os
 import re
 import unittest
 
@@ -79,6 +81,8 @@ class TestTheme(unittest.TestCase):
         out = _Out()
         self.assertTrue(cr.start_theme(out, True))
         self.assertIn(cr.DARK['PAGE_BG'], out.css[0])
+        # pyRevit's print_code box is cream with the page's text color
+        self.assertIn('.code { background: ' + cr.DARK['HEADER_BG'], out.css[0])
         out = _Out()
         self.assertFalse(cr.start_theme(out, False))
         self.assertEqual((out.css, cr.PAGE_BG), ([], '#FFFFFF'))
@@ -86,6 +90,22 @@ class TestTheme(unittest.TestCase):
     def test_unstyled_page_goes_back_to_light(self):
         self.assertFalse(cr.start_theme(_Out(boom=True), True))
         self.assertEqual(cr.TEXT, cr.LIGHT['TEXT'])
+
+
+    def test_every_tool_starts_the_theme_before_it_prints(self):
+        lib = os.path.dirname(os.path.abspath(__file__))
+        diagnose = os.path.join(lib, '..', 'Developer Tools.tab',
+                                'Performance.panel', 'Diagnose.pushbutton',
+                                'script.py')
+        for path, entry in ((os.path.join(lib, 'water_run.py'), 'def run('),
+                            (os.path.join(lib, 'water_perf_run.py'), 'def run('),
+                            (diagnose, 'def main(')):
+            with io.open(path, encoding='utf-8') as handle:
+                body = handle.read().split(entry, 1)[1]
+            self.assertLess(-1, body.find('start_theme('), path)
+            self.assertLess(body.find('start_theme('),
+                            min(i for i in (body.find('output.print_md('),
+                                          body.find('_header(output)')) if i > -1), path)
 
 
 if __name__ == '__main__':

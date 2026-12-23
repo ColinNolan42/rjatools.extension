@@ -34,6 +34,7 @@ import water_checks
 import water_flagging
 import water_system_errors
 import hvac_graph
+import console_report
 import ui_helpers
 
 _COLORS = {
@@ -47,6 +48,7 @@ _COLORS = {
 
 def run(doc, uidoc, output, forms):
     """Run the tool. Returns True if it finished."""
+    console_report.start_theme(output, ui_helpers.revit_is_dark())
     output.print_md("# Water Performance")
 
     view = doc.ActiveView

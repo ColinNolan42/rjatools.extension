@@ -36,6 +36,7 @@ import water_sizing_engine
 import water_recirc
 import water_tables
 import water_report
+import console_report
 import ui_helpers
 
 
@@ -44,6 +45,7 @@ def run(doc, uidoc, output, forms):
 
     Returns True if it finished.
     """
+    console_report.start_theme(output, ui_helpers.revit_is_dark())
     output.print_md("# Size Water")
 
     settings = ui_helpers.show_water_dialog(
@@ -320,9 +322,9 @@ def _print_existing_upsizes(output, sizing):
     rows = ["<li>Pipe {}: {} existing, new load calls for {}</li>".format(
         s.element_id, s.nominal_size, s.required_nominal) for s in upsize]
     output.print_html(
-        "<div style='color:#C00000;font-weight:bold'>EXISTING PIPING TO BE "
+        "<div style='color:{};font-weight:bold'>EXISTING PIPING TO BE "
         "UPSIZED FOR THE NEW LOAD ({} pipe(s)):<ul>{}</ul></div>".format(
-            len(upsize), "".join(rows)))
+            console_report.CALLOUT_STYLES["error"][0], len(upsize), "".join(rows)))
 
 
 def _write_sizes(doc, output, forms, graph, sizing):

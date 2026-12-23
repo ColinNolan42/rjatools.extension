@@ -129,7 +129,7 @@ def page_css():
             'th {{ background-color: {head}; color: {text}; }} '
             'tr, tr:nth-child(odd) {{ background-color: {row}; }} '
             'a {{ color: {link}; }} '
-            'pre, code {{ background: {head}; color: {text}; }}').format(
+            'pre, code, .code {{ background: {head}; color: {text}; }}').format(
                 page=PAGE_BG, text=TEXT, head=HEADER_BG, border=BORDER,
                 row=ROW_BG, link=HEADING)
 

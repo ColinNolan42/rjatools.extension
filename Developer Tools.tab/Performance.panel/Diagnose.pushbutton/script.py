@@ -62,6 +62,7 @@ import water_checks
 import water_recirc
 import water_run
 import water_report
+import console_report
 import ui_helpers
 from revit_helpers import eid_int
 
@@ -721,6 +722,7 @@ def _print_errors_warnings(errors, warnings, data_errors=None):
 # MAIN ENTRY POINT
 # ============================================================================
 def main():
+    console_report.start_theme(output, ui_helpers.revit_is_dark())
     output.print_md('# Diagnose')
     output.print_md('Select the gas meter, the domestic water RPZ, or HVAC '
                      'equipment/a duct/terminal, then click.')
