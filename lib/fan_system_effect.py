@@ -614,7 +614,7 @@ def double_elbow_text(where, elbows, window_ft, d_h_in):
 # Accessory kinds (fitting_tables.classify_accessory keys) that count as a
 # damper for the damper in the fan clearance WARNING (Colin, 2026-11-04,
 # backdraft dampers included).
-DAMPER_KINDS = ('damper', 'fire_damper', 'backdraft')
+DAMPER_KINDS = ('damper', 'zone_damper', 'fire_damper', 'backdraft')
 
 
 def damper_window_text(where, acc_id, family, l_ft, win_ft, win_name):

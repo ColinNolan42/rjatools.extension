@@ -130,6 +130,9 @@ def c_of(key, c=None):
 COMPONENT_TABLE = (
     ('diffuser',    'Diffuser / grille',   0.05),
     ('damper',      'Balancing damper',    0.15),
+    # Colin, 2026-12-23: a set drop, editable in the dialog. The baseline family
+    # is 'RJA - Zone Damper - Automatic' (Cliff House).
+    ('zone_damper', 'Zone damper',         0.06),
     ('fire_damper', 'Fire / smoke damper', 0.05),
     # Colin, 2026-11-02: 0.05, the same as a fire / smoke damper (open or
     # closed, so its wide open figure is its design figure).
@@ -448,6 +451,7 @@ def fitting_c(role, sys_class, is_round=True, upstream_area_ft2=None,
 _ACCESSORY_ROLES = (
     ('damper',      ('balancing damper', 'balance damper', 'obd', 'opposed blade',
                      'volume damper')),
+    ('zone_damper', ('zone damper',)),
     ('fire_damper', ('fire damper', 'smoke damper', 'fire/smoke', 'fire smoke')),
     ('backdraft',   ('backdraft', 'back draft', 'gravity damper')),
 )

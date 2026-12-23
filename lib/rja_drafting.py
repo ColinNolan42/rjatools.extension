@@ -574,3 +574,48 @@ def _name_view(view, base_name):
         except Exception:
             continue
     return None
+
+
+def place_mark(doc, view, point, text, symbol, text_type_id):
+    """One circled mark on a plan: the keynote circle family with its Label
+    set to text, or '(text)' as a text note when the family is not loaded or
+    its Label cannot take the text. Returns (placed, why the circle was not
+    used or None); placed False means nothing is on the plan. Call inside a
+    transaction."""
+    why = None
+    if symbol is not None:
+        inst = None
+        try:
+            inst = doc.Create.NewFamilyInstance(point, symbol, view)
+            label = inst.LookupParameter('Label')
+            if label is None:
+                why = 'its family has no Label parameter'
+            elif label.IsReadOnly:
+                why = 'its Label is read only'
+            else:
+                kind = str(label.StorageType)
+                if kind == 'String':
+                    done = label.Set(text)
+                elif kind == 'Integer' and text.isdigit():
+                    done = label.Set(int(text))
+                else:
+                    done = False
+                if done is not False:
+                    return True, None
+                why = 'its Label would not take "%s"' % text
+        except Exception as ex:
+            why = 'Revit refused it: %s' % ex
+        # an unnumbered circle is worse than none
+        if inst is not None:
+            try:
+                doc.Delete(inst.Id)
+            except Exception as ex:
+                why = '%s, and the blank circle could not be deleted: %s' % (why, ex)
+    if text_type_id is None:
+        return False, why or 'the project has no text type'
+    try:
+        TextNote.Create(doc, view.Id, point, '(%s)' % text,
+                        TextNoteOptions(text_type_id))
+    except Exception as ex:
+        return False, '%s; text note: %s' % (why, ex) if why else 'text note: %s' % ex
+    return True, why

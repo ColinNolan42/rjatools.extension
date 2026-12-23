@@ -3891,10 +3891,9 @@ def _row_cells(label, dr, reason, role, branch_res,
     schedule and the console table cannot report different numbers for the
     same duct no matter which columns each is showing.
 
-    '#' is deliberately NOT produced here. The two tables number their rows
-    differently on purpose — the schedule's numbers match the keynote circles
-    placed in the view (element-id order), while the console list is re-sorted
-    worst-first — so each renderer supplies its own row index.
+    '#' is NOT produced here: it is the row's place in the one list the
+    schedule, the console and the plan circles share
+    (duct_perf_console.flag_order, Colin 2026-12-23).
 
     Every duct prints its REAL velocity and friction, mains and branches
     alike. Nothing is ever N/A, and the limits are NOT repeated per row: the
@@ -3912,8 +3911,8 @@ def _row_cells(label, dr, reason, role, branch_res,
     else:
         required = _suggest_size(dr, custom_limits, tol_pct, label, downstream_height_in)
 
-    fpm_cell  = '{:.0f}'.format(float(dr.fpm))
-    fric_cell = '{:.3f}'.format(float(dr.friction_per_100ft))
+    fpm_cell  = vav_checks.round_up_text(dr.fpm, 0)
+    fric_cell = vav_checks.round_up_text(dr.friction_per_100ft, 3)
 
     return {
         'status':    label,

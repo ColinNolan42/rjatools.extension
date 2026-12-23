@@ -247,7 +247,7 @@ class SwirlTest(unittest.TestCase):
                             'added loss this close to the fan is not priced, so the true '
                             'loss is higher than shown. Best practice: place dampers past '
                             'Le from a fan connection.')
-        self.assertEqual(F.DAMPER_KINDS, ('damper', 'fire_damper', 'backdraft'))
+        self.assertEqual(F.DAMPER_KINDS, ('damper', 'zone_damper', 'fire_damper', 'backdraft'))
 
     def test_method_names_the_damper_warning(self):
         m, _a = F.method_lines(F.default_settings())

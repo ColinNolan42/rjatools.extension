@@ -2652,6 +2652,9 @@ check("case71 a manual volume damper, a volume damper and an MVD are balancing d
                     _ca('Damper (MVD)')))
 check("case71 MVD matches as a whole word only, and fire / smoke names are unchanged",
       _ca('Xmvdx Coupling') is None and _ca('RJA - Fire Damper - Round') == 'fire_damper'
+      and _ca('RJA - Zone Damper - Automatic') == 'zone_damper'
+      and fitting_tables.component_of('zone_damper') == 0.06
+      and fitting_tables.component_of('zone_damper', {'zone_damper': 0.1}) == 0.1
       and _ca('RJA - Fire Smoke Damper - Round (Motorized)') == 'fire_damper'
       and _ca('Sound Attenuator - Rectangular') is None,
       "%r %r" % (_ca('Xmvdx Coupling'), _ca('Sound Attenuator - Rectangular')))

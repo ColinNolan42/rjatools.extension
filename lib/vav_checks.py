@@ -26,6 +26,7 @@ Sources (VAV design values come only from these):
 IronPython 2.7 / pyRevit  --  no f-strings, no walrus, no nonlocal.
 """
 
+import math
 import logging
 
 log = logging.getLogger(__name__)
@@ -150,6 +151,16 @@ def basis_rows(settings=None):
 # (max fpm, max friction) for a system with no limits of its own, the firm
 # return/exhaust row. Both tools fall back to it (Colin, 2026-11-02).
 FALLBACK_LIMITS = (600, 0.05)
+
+
+def round_up_text(value, decimals):
+    """A velocity or friction as the duct tables print it, always rounded up
+    (Colin, 2026-12-23: 0.0802 prints 0.081, 800.3 fpm prints 801), so a duct
+    over its limit never prints the limit. The same one part in a million the
+    limits allow for float error keeps a duct at 0.080 printing 0.080."""
+    scale = 10.0 ** decimals
+    steps = math.ceil(float(value) * scale / (1.0 + 1e-6) - 1e-9)
+    return '%.*f' % (decimals, max(steps, 0.0) / scale)
 
 
 def limits_for(sys_class, limits, defaults, is_mp=False):

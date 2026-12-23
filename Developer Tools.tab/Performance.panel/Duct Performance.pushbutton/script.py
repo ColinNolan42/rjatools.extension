@@ -3496,7 +3496,8 @@ def main():
         tn_types = list(FilteredElementCollector(doc).OfClass(TextNoteType).ToElements())
         tn_type_id = tn_types[0].Id if tn_types else None
 
-        # Collect flagged ducts in stable element-id order. Cell values are
+        # Collect flagged ducts, then number them in one order for the plan
+        # circles, the sheet table and the console (flag_order). Cell values are
         # built once here and keyed by element id so the schedule view and the
         # console table render the exact same content in a different order,
         # rather than each computing its own.
@@ -3514,6 +3515,7 @@ def main():
                                downstream_heights.get(eid))
             row_cells_by_eid[eid] = cells
             flagged_items.append((lbl, dr, cells))
+        flagged_items = duct_perf_console.flag_order(flagged_items)
 
         # Find keynote circle symbol — search by family name
         keynote_sym = None
@@ -3618,6 +3620,10 @@ def main():
             targets = [(None, active_view, act_sheet)]
         multi_sheet = None        # the one sheet every level is placed on
         multi_vps = []            # (viewport, level name) placed on it, in order
+        circle_why = []           # why the keynote circle was not used, once
+        if keynote_sym is None:
+            circle_why.append('the family is not loaded')
+        circle_said = False
         for lvl_eid, src_view, src_sheet in targets:
             made_here = eid_int(src_view.Id) in made_ids
             if multi_level:
@@ -3666,25 +3672,23 @@ def main():
                     oid, (ogs_bold_by_label if oid in bold_ids else ogs_by_label)[lbl_key])
 
             # Numbered callouts, one sequence across every level so circle 3
-            # is row 3 of the schedule whichever sheet it is on.
+            # is row 3 of the schedule and the console whichever sheet it is on.
+            unplaced  = []        # [(mark, element id, why)] on this plan
             for idx, (lbl, dr, _cells) in enumerate(flagged_items, 1):
                 if not _on_level(dr.elem, lvl_eid):
                     continue
                 try:
                     mid_pt = dr.elem.Location.Curve.Evaluate(0.5, True)
-                    if keynote_sym is not None:
-                        inst      = doc.Create.NewFamilyInstance(mid_pt, keynote_sym, new_view)
-                        num_param = inst.LookupParameter('Label')
-                        if num_param and not num_param.IsReadOnly:
-                            if num_param.StorageType == StorageType.String:
-                                num_param.Set(str(idx))
-                            elif num_param.StorageType == StorageType.Integer:
-                                num_param.Set(idx)
-                    elif tn_type_id is not None:
-                        opts = TextNoteOptions(tn_type_id)
-                        TextNote.Create(doc, new_vid, mid_pt, '({})'.format(idx), opts)
-                except Exception:
-                    pass
+                except Exception as ex:
+                    unplaced.append((str(idx), eid_int(dr.elem.Id),
+                                     'no duct centerline: {}'.format(ex)))
+                    continue
+                ok, why = rja_drafting.place_mark(
+                    doc, new_view, mid_pt, str(idx), keynote_sym, tn_type_id)
+                if not ok:
+                    unplaced.append((str(idx), eid_int(dr.elem.Id), why))
+                elif why and not circle_why:
+                    circle_why.append(why)
 
             # Most-restrictive-diffuser markers — circled "R" next to the
             # terminal each equipment/system's index run ends at (see
@@ -3714,21 +3718,17 @@ def main():
                 # Offset off the diffuser symbol itself so the marker doesn't
                 # sit directly on top of it.
                 mark_pt = XYZ(r_pt.X + mark_off_ft, r_pt.Y + mark_off_ft, r_pt.Z)
-                try:
-                    placed = False
-                    if keynote_sym is not None:
-                        inst      = doc.Create.NewFamilyInstance(mark_pt, keynote_sym, new_view)
-                        num_param = inst.LookupParameter('Label')
-                        if num_param and not num_param.IsReadOnly and num_param.StorageType == StorageType.String:
-                            num_param.Set(r_mark)
-                            placed = True
-                        else:
-                            doc.Delete(inst.Id)
-                    if not placed and tn_type_id is not None:
-                        opts = TextNoteOptions(tn_type_id)
-                        TextNote.Create(doc, new_vid, mark_pt, '({})'.format(r_mark), opts)
-                except Exception:
-                    pass
+                ok, why = rja_drafting.place_mark(
+                    doc, new_view, mark_pt, r_mark, keynote_sym, tn_type_id)
+                if not ok:
+                    unplaced.append((r_mark, tid, why))
+            if circle_why and not circle_said:
+                circle_said = True
+                _correct('note', 'NOTE: the RJA keynote circle was not used ({}); the plan '
+                         'numbers are plain text.'.format(circle_why[0]))
+            if unplaced:
+                _correct('warn', duct_perf_console.unplaced_text(
+                    unplaced, _view_name(src_view)))
 
             # Multi level: every level after the first goes on the one sheet,
             # to the right of the one before it; overlaps are fine, the
@@ -3816,40 +3816,16 @@ def main():
     # 9. Console report: System Corrections (flagged ducts and every
     # correction line), design limits and legend, sheets.
     #
-    # Flagged duct list — RED first, then YELLOW, then PURPLE.
-    # RED/YELLOW sorted by velocity descending (worst overrun first);
-    # PURPLE sorted by velocity ascending (worst oversizing first).
-    #
-    # Deliberately a different order from the schedule view's table, which
-    # stays in element-id order so its row numbers line up with the numbered
-    # keynote circles in the plan. The cell CONTENT is the same objects built
-    # once above, so only the ordering and the row index differ.
-    flagged = []
-    for eid, dr in all_duct_results.items():
-        label, _, reason = duct_labels.get(eid, ('GRAY', 0.0, ''))
-        if not full_diag and label not in ('RED', 'YELLOW', 'PURPLE'):
-            continue
-        cells = row_cells_by_eid.get(eid)
-        if cells is None:
-            continue
-        fpm = dr.cfm / dr.area_ft2 if dr.area_ft2 > 0 else 0.0
-        flagged.append((label, fpm, cells))
-
-    _FLAG_RANK = {'RED': 0, 'YELLOW': 1, 'PURPLE': 2}
-
-    def _flag_sort_key(item):
-        label, fpm = item[0], item[1]
-        rank = _FLAG_RANK.get(label, 3)
-        return (rank, fpm if label == 'PURPLE' else -fpm)
-
-    flagged.sort(key=_flag_sort_key)
+    # Flagged duct list: the plan's own list, so row 3 here is circle 3 there
+    # and row 3 of the sheet table (Colin, 2026-12-23).
+    flagged = flagged_items
 
     # Same shared column definitions and same user selection as the
     # schedule view. Always printed (Colin, 2026-11-02): with nothing
     # flagged and nothing to say it reads 'No corrections'.
     cols = _selected_columns(selected_cols)
     duct_rows = []
-    for idx, (label, fpm, cells) in enumerate(flagged, 1):
+    for idx, (_label, _dr, cells) in enumerate(flagged, 1):
         duct_rows.append([
             str(idx) if col[0] == 'num' else cells.get(col[0], '')
             for col in cols])
